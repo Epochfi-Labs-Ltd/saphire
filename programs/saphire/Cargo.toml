@@ -3,7 +3,6 @@ name = "saphire"
 version = "0.1.0"
 description = "Created with Anchor"
 edition.workspace = true
-rust-version.workspace = true
 
 [lib]
 crate-type = ["cdylib", "lib"]
@@ -14,18 +13,20 @@ default = []
 cpi = ["no-entrypoint"]
 no-entrypoint = []
 no-log-ix-name = []
-idl-build = []
-profile = ["anchor-v2-testing/profile"]
+idl-build = ["anchor-lang/idl-build"]
+anchor-debug = []
+custom-heap = []
+custom-panic = []
 
 [dependencies]
-# Once anchor-lang-v2 is published to crates.io, swap to: anchor-lang-v2 = "2.0.0"
-anchor-lang-v2 = { git = "https://github.com/otter-sec/anchor.git", branch = "anchor-next" }
-solana-program-log = { version = "1.1", features = ["macro"] }
-wincode = { version = "0.5", features = ["derive"] }
+anchor-lang = "1.2.2"
 
 [dev-dependencies]
-anchor-v2-testing = { git = "https://github.com/otter-sec/anchor.git", branch = "anchor-next" }
-
+litesvm = "0.18.2"
+solana-keypair = "3"
+solana-message = "4"
+solana-signer = "3"
+solana-transaction = "4"
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(target_os, values("solana"))'] }

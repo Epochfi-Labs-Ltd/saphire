@@ -7,5 +7,5 @@ pub enum ErrorCode {
     #[msg("Invalid instruction params")]
     InvalidParams,
     #[msg("Unauthorized access")]
-    UnauthorizedAccess
+    UnauthorizedAccess,
 }

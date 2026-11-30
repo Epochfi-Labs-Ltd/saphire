@@ -9,7 +9,7 @@ resolution = true
 skip-lint = false
 
 [programs.localnet]
-saphire = "7DCT2pqaqtijF2kgN8jAa9Lbftzi1NiEmGAJ8SbWCMUv"
+saphire = "F9VadtDtoBZcTn3DACUYAFQMrUYFe6BJp462ssLW1VaV"
 
 [provider]
 cluster = "localnet"

@@ -1,10 +1,10 @@
+use crate::error::ErrorCode;
+use crate::state::Config;
 use anchor_lang::prelude::*;
 use anchor_spl::{
     associated_token::AssociatedToken,
     token_interface::{Mint, TokenAccount, TokenInterface},
 };
-use crate::error::ErrorCode;
-use crate::state::Config;
 
 #[derive(Accounts)]
 pub struct InitConfig<'info> {
@@ -37,9 +37,17 @@ pub struct InitConfig<'info> {
 }
 
 impl<'info> InitConfig<'info> {
-    pub fn init_config(&mut self, protocol_fee_bps: u16, rate_ceiling: u64, bumps: InitConfigBumps ) -> Result<()> {
-        // skip admin check by assumming only admin can create the Config 
-        require!(protocol_fee_bps > 0 && protocol_fee_bps <= 10_000, ErrorCode::InvalidParams);
+    pub fn init_config(
+        &mut self,
+        protocol_fee_bps: u16,
+        rate_ceiling: u64,
+        bumps: InitConfigBumps,
+    ) -> Result<()> {
+        // skip admin check by assumming only admin can create the Config
+        require!(
+            protocol_fee_bps > 0 && protocol_fee_bps <= 10_000,
+            ErrorCode::InvalidParams
+        );
         require!(rate_ceiling > 0, ErrorCode::InvalidParams);
 
         self.config.set_inner(Config {
@@ -48,9 +56,9 @@ impl<'info> InitConfig<'info> {
             fee_vault: self.fee_vault.key(),
             rate_ceiling,
             paused: false,
-            bump: bumps.config
+            bump: bumps.config,
         });
-        
+
         Ok(())
     }
 }

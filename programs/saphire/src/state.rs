@@ -6,3 +6,7 @@ pub struct Counter {
     pub count: u64,
     pub authority: Pubkey,
 }
+
+pub mod config;
+
+pub use config::*;

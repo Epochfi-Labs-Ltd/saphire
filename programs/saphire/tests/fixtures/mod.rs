@@ -35,10 +35,16 @@ impl TestContext {
         svm.airdrop(&payer.pubkey(), PAYER_AIRDROP)
             .expect("failed to airdrop to payer");
 
-        Self { svm, payer, program_id }
+        Self {
+            svm,
+            payer,
+            program_id,
+        }
     }
 
     /// Signs with the payer plus `extra_signers` and sends `ixs` as one transaction.
+    // `TransactionResult` is LiteSVM's type; its large Err variant is fine in tests.
+    #[allow(clippy::result_large_err)]
     pub fn send(&mut self, ixs: &[Instruction], extra_signers: &[&Keypair]) -> TransactionResult {
         let blockhash = self.svm.latest_blockhash();
         let msg = Message::new_with_blockhash(ixs, Some(&self.payer.pubkey()), &blockhash);

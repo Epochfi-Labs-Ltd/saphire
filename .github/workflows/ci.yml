@@ -1,4 +1,4 @@
-name: Tests
+name: CI
 
 on:
   push:
@@ -16,8 +16,8 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  test:
-    name: Build program & run LiteSVM tests
+  ci:
+    name: Build, fmt, clippy & test
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -46,8 +46,14 @@ jobs:
       - name: Cache cargo
         uses: Swatinem/rust-cache@v2
 
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+
       - name: Build program (SBF)
         run: cargo build-sbf
 
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
       - name: Run tests
-        run: cargo test --locked
+        run: cargo test --workspace --locked

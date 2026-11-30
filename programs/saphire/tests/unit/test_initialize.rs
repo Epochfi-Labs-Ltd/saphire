@@ -32,7 +32,10 @@ fn initialize_creates_counter() {
     let res = ctx.send(&[ix], &[&counter]);
     assert!(res.is_ok(), "initialize failed: {res:?}");
 
-    let account = ctx.svm.get_account(&counter.pubkey()).expect("counter account");
+    let account = ctx
+        .svm
+        .get_account(&counter.pubkey())
+        .expect("counter account");
     assert_eq!(account.data.len(), CounterFixture::SPACE);
     assert_eq!(account.owner, ctx.program_id);
 
@@ -69,7 +72,9 @@ fn initialize_fails_if_counter_exists() {
 fn counter_fixture_roundtrip() {
     let mut ctx = TestContext::new();
     let authority = Pubkey::new_unique();
-    let address = CounterFixture::new(authority).with_count(42).install_new(&mut ctx);
+    let address = CounterFixture::new(authority)
+        .with_count(42)
+        .install_new(&mut ctx);
 
     let state: Counter = ctx.fetch(&address);
     assert_eq!(state.count, 42);

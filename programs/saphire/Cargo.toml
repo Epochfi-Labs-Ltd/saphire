@@ -23,6 +23,7 @@ anchor-lang = "1.2.2"
 
 [dev-dependencies]
 litesvm = "0.18.2"
+solana-account = "4"
 solana-keypair = "3"
 solana-message = "4"
 solana-signer = "3"

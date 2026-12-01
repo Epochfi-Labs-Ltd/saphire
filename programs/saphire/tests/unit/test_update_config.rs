@@ -1,12 +1,8 @@
 use {
     crate::fixtures::{install_anchor_account, TestContext},
     anchor_lang::{
-        prelude::Pubkey,
-        solana_program::instruction::Instruction,
-        Discriminator,
-        InstructionData,
-        Space,
-        ToAccountMetas,
+        prelude::Pubkey, solana_program::instruction::Instruction, Discriminator, InstructionData,
+        Space, ToAccountMetas,
     },
     saphire::state::Config,
     solana_keypair::Keypair,
@@ -32,10 +28,7 @@ impl UpdateConfigTestContext {
         let unauthorized_user = Keypair::new();
 
         let (config_address, config_bump) =
-            Pubkey::find_program_address(
-                &[b"config"],
-                &ctx.program_id,
-            );
+            Pubkey::find_program_address(&[b"config"], &ctx.program_id);
 
         let config_state = Config {
             authority: admin.pubkey(),
@@ -46,15 +39,9 @@ impl UpdateConfigTestContext {
             bump: config_bump,
         };
 
-        let space =
-            Config::DISCRIMINATOR.len() + Config::INIT_SPACE;
+        let space = Config::DISCRIMINATOR.len() + Config::INIT_SPACE;
 
-        install_anchor_account(
-            &mut ctx,
-            config_address,
-            &config_state,
-            space,
-        );
+        install_anchor_account(&mut ctx, config_address, &config_state, space);
 
         Self {
             ctx,
@@ -80,11 +67,7 @@ impl UpdateConfigTestContext {
                 paused,
             }
             .data(),
-            saphire::accounts::UpdateConfig {
-                admin,
-                config,
-            }
-            .to_account_metas(None),
+            saphire::accounts::UpdateConfig { admin, config }.to_account_metas(None),
         )
     }
 
@@ -105,17 +88,12 @@ impl UpdateConfigTestContext {
         self.ctx.send(&[ix], &[&self.admin])
     }
 
-    
     fn fetch_config(&self) -> Config {
         self.ctx.fetch(&self.config)
     }
 }
 
-
-fn assert_error_contains(
-    result: litesvm::types::TransactionResult,
-    expected: &str,
-) {
+fn assert_error_contains(result: litesvm::types::TransactionResult, expected: &str) {
     let err = result.expect_err("transaction should fail");
 
     assert!(
@@ -125,7 +103,6 @@ fn assert_error_contains(
         err.meta.logs,
     );
 }
-
 
 #[test]
 fn update_config_updates_all_fields() {
@@ -141,22 +118,13 @@ fn update_config_updates_all_fields() {
         Some(new_paused),
     );
 
-    assert!(
-        result.is_ok(),
-        "update_config failed: {result:?}",
-    );
+    assert!(result.is_ok(), "update_config failed: {result:?}",);
 
     let config = test.fetch_config();
 
-    assert_eq!(
-        config.protocol_fee_bps,
-        new_protocol_fee_bps,
-    );
+    assert_eq!(config.protocol_fee_bps, new_protocol_fee_bps,);
 
-    assert_eq!(
-        config.rate_ceiling,
-        new_rate_ceiling,
-    );
+    assert_eq!(config.rate_ceiling, new_rate_ceiling,);
 
     assert_eq!(config.paused, new_paused);
 
@@ -169,28 +137,15 @@ fn update_config_updates_only_protocol_fee() {
 
     let new_protocol_fee_bps = 100;
 
-    let result = test.update_config(
-        Some(new_protocol_fee_bps),
-        None,
-        None,
-    );
+    let result = test.update_config(Some(new_protocol_fee_bps), None, None);
 
-    assert!(
-        result.is_ok(),
-        "update_config failed: {result:?}",
-    );
+    assert!(result.is_ok(), "update_config failed: {result:?}",);
 
     let config = test.fetch_config();
 
-    assert_eq!(
-        config.protocol_fee_bps,
-        new_protocol_fee_bps,
-    );
+    assert_eq!(config.protocol_fee_bps, new_protocol_fee_bps,);
 
-    assert_eq!(
-        config.rate_ceiling,
-        INITIAL_RATE_CEILING,
-    );
+    assert_eq!(config.rate_ceiling, INITIAL_RATE_CEILING,);
 
     assert_eq!(config.paused, INITIAL_PAUSED);
 }
@@ -201,28 +156,15 @@ fn update_config_updates_only_rate_ceiling() {
 
     let new_rate_ceiling = 5_000_000;
 
-    let result = test.update_config(
-        None,
-        Some(new_rate_ceiling),
-        None,
-    );
+    let result = test.update_config(None, Some(new_rate_ceiling), None);
 
-    assert!(
-        result.is_ok(),
-        "update_config failed: {result:?}",
-    );
+    assert!(result.is_ok(), "update_config failed: {result:?}",);
 
     let config = test.fetch_config();
 
-    assert_eq!(
-        config.rate_ceiling,
-        new_rate_ceiling,
-    );
+    assert_eq!(config.rate_ceiling, new_rate_ceiling,);
 
-    assert_eq!(
-        config.protocol_fee_bps,
-        INITIAL_PROTOCOL_FEE_BPS,
-    );
+    assert_eq!(config.protocol_fee_bps, INITIAL_PROTOCOL_FEE_BPS,);
 
     assert_eq!(config.paused, INITIAL_PAUSED);
 }
@@ -231,41 +173,24 @@ fn update_config_updates_only_rate_ceiling() {
 fn update_config_updates_only_paused_status() {
     let mut test = UpdateConfigTestContext::new();
 
-    let result = test.update_config(
-        None,
-        None,
-        Some(true),
-    );
+    let result = test.update_config(None, None, Some(true));
 
-    assert!(
-        result.is_ok(),
-        "update_config failed: {result:?}",
-    );
+    assert!(result.is_ok(), "update_config failed: {result:?}",);
 
     let config = test.fetch_config();
 
     assert!(config.paused);
 
-    assert_eq!(
-        config.protocol_fee_bps,
-        INITIAL_PROTOCOL_FEE_BPS,
-    );
+    assert_eq!(config.protocol_fee_bps, INITIAL_PROTOCOL_FEE_BPS,);
 
-    assert_eq!(
-        config.rate_ceiling,
-        INITIAL_RATE_CEILING,
-    );
+    assert_eq!(config.rate_ceiling, INITIAL_RATE_CEILING,);
 }
 
 #[test]
 fn update_config_can_unpause_protocol() {
     let mut test = UpdateConfigTestContext::new();
 
-    let pause_result = test.update_config(
-        None,
-        None,
-        Some(true),
-    );
+    let pause_result = test.update_config(None, None, Some(true));
 
     assert!(
         pause_result.is_ok(),
@@ -274,11 +199,7 @@ fn update_config_can_unpause_protocol() {
 
     assert!(test.fetch_config().paused);
 
-    let unpause_result = test.update_config(
-        None,
-        None,
-        Some(false),
-    );
+    let unpause_result = test.update_config(None, None, Some(false));
 
     assert!(
         unpause_result.is_ok(),
@@ -294,11 +215,7 @@ fn update_config_with_all_none_preserves_state() {
 
     let original_config = test.fetch_config();
 
-    let result = test.update_config(
-        None,
-        None,
-        None,
-    );
+    let result = test.update_config(None, None, None);
 
     assert!(
         result.is_ok(),
@@ -312,25 +229,13 @@ fn update_config_with_all_none_preserves_state() {
         original_config.protocol_fee_bps,
     );
 
-    assert_eq!(
-        updated_config.rate_ceiling,
-        original_config.rate_ceiling,
-    );
+    assert_eq!(updated_config.rate_ceiling, original_config.rate_ceiling,);
 
-    assert_eq!(
-        updated_config.paused,
-        original_config.paused,
-    );
+    assert_eq!(updated_config.paused, original_config.paused,);
 
-    assert_eq!(
-        updated_config.authority,
-        original_config.authority,
-    );
+    assert_eq!(updated_config.authority, original_config.authority,);
 
-    assert_eq!(
-        updated_config.fee_vault,
-        original_config.fee_vault,
-    );
+    assert_eq!(updated_config.fee_vault, original_config.fee_vault,);
 }
 
 #[test]
@@ -345,27 +250,15 @@ fn update_config_rejects_unauthorized_user() {
         Some(true),
     );
 
-    let result = test.ctx.send(
-        &[ix],
-        &[&test.unauthorized_user],
-    );
+    let result = test.ctx.send(&[ix], &[&test.unauthorized_user]);
 
-    assert_error_contains(
-        result,
-        "UnauthorizedAccess",
-    );
+    assert_error_contains(result, "UnauthorizedAccess");
 
     let config = test.fetch_config();
 
-    assert_eq!(
-        config.protocol_fee_bps,
-        INITIAL_PROTOCOL_FEE_BPS,
-    );
+    assert_eq!(config.protocol_fee_bps, INITIAL_PROTOCOL_FEE_BPS,);
 
-    assert_eq!(
-        config.rate_ceiling,
-        INITIAL_RATE_CEILING,
-    );
+    assert_eq!(config.rate_ceiling, INITIAL_RATE_CEILING,);
 
     assert_eq!(config.paused, INITIAL_PAUSED);
 }
@@ -374,62 +267,35 @@ fn update_config_rejects_unauthorized_user() {
 fn update_config_rejects_zero_protocol_fee() {
     let mut test = UpdateConfigTestContext::new();
 
-    let result = test.update_config(
-        Some(0),
-        None,
-        None,
-    );
+    let result = test.update_config(Some(0), None, None);
 
-    assert_error_contains(
-        result,
-        "InvalidParams",
-    );
+    assert_error_contains(result, "InvalidParams");
 
     let config = test.fetch_config();
 
-    assert_eq!(
-        config.protocol_fee_bps,
-        INITIAL_PROTOCOL_FEE_BPS,
-    );
+    assert_eq!(config.protocol_fee_bps, INITIAL_PROTOCOL_FEE_BPS,);
 }
 
 #[test]
 fn update_config_rejects_protocol_fee_above_10000() {
     let mut test = UpdateConfigTestContext::new();
 
-    let result = test.update_config(
-        Some(10_001),
-        None,
-        None,
-    );
+    let result = test.update_config(Some(10_001), None, None);
 
-    assert_error_contains(
-        result,
-        "InvalidParams",
-    );
+    assert_error_contains(result, "InvalidParams");
 
     let config = test.fetch_config();
 
-    assert_eq!(
-        config.protocol_fee_bps,
-        INITIAL_PROTOCOL_FEE_BPS,
-    );
+    assert_eq!(config.protocol_fee_bps, INITIAL_PROTOCOL_FEE_BPS,);
 }
 
 #[test]
 fn update_config_accepts_maximum_protocol_fee() {
     let mut test = UpdateConfigTestContext::new();
 
-    let result = test.update_config(
-        Some(10_000),
-        None,
-        None,
-    );
+    let result = test.update_config(Some(10_000), None, None);
 
-    assert!(
-        result.is_ok(),
-        "10,000 bps should be accepted: {result:?}",
-    );
+    assert!(result.is_ok(), "10,000 bps should be accepted: {result:?}",);
 
     let config = test.fetch_config();
 
@@ -440,23 +306,13 @@ fn update_config_accepts_maximum_protocol_fee() {
 fn update_config_rejects_zero_rate_ceiling() {
     let mut test = UpdateConfigTestContext::new();
 
-    let result = test.update_config(
-        None,
-        Some(0),
-        None,
-    );
+    let result = test.update_config(None, Some(0), None);
 
-    assert_error_contains(
-        result,
-        "InvalidParams",
-    );
+    assert_error_contains(result, "InvalidParams");
 
     let config = test.fetch_config();
 
-    assert_eq!(
-        config.rate_ceiling,
-        INITIAL_RATE_CEILING,
-    );
+    assert_eq!(config.rate_ceiling, INITIAL_RATE_CEILING,);
 }
 
 #[test]
@@ -465,10 +321,7 @@ fn update_config_rejects_wrong_config_pda() {
 
     let wrong_config = Pubkey::new_unique();
 
-    let (_, config_bump) = Pubkey::find_program_address(
-        &[b"config"],
-        &test.ctx.program_id,
-    );
+    let (_, config_bump) = Pubkey::find_program_address(&[b"config"], &test.ctx.program_id);
 
     let fake_config = Config {
         authority: test.admin.pubkey(),
@@ -479,38 +332,21 @@ fn update_config_rejects_wrong_config_pda() {
         bump: config_bump,
     };
 
-    let space =
-        Config::DISCRIMINATOR.len() + Config::INIT_SPACE;
+    let space = Config::DISCRIMINATOR.len() + Config::INIT_SPACE;
 
-    install_anchor_account(
-        &mut test.ctx,
-        wrong_config,
-        &fake_config,
-        space,
-    );
+    install_anchor_account(&mut test.ctx, wrong_config, &fake_config, space);
 
-    let ix = test.update_config_ix(
-        test.admin.pubkey(),
-        wrong_config,
-        Some(100),
-        None,
-        None,
-    );
+    let ix = test.update_config_ix(test.admin.pubkey(), wrong_config, Some(100), None, None);
 
-    let result = test.ctx.send(
-        &[ix],
-        &[&test.admin],
-    );
+    let result = test.ctx.send(&[ix], &[&test.admin]);
 
-    let err = result.expect_err(
-        "wrong config PDA should be rejected",
-    );
+    let err = result.expect_err("wrong config PDA should be rejected");
 
     assert!(
-        err.meta.logs.iter().any(|log| {
-            log.contains("seeds constraint")
-                || log.contains("ConstraintSeeds")
-        }),
+        err.meta
+            .logs
+            .iter()
+            .any(|log| { log.contains("seeds constraint") || log.contains("ConstraintSeeds") }),
         "expected PDA constraint failure: {:?}\nlogs: {:#?}",
         err.err,
         err.meta.logs,
@@ -518,8 +354,5 @@ fn update_config_rejects_wrong_config_pda() {
 
     let config = test.fetch_config();
 
-    assert_eq!(
-        config.protocol_fee_bps,
-        INITIAL_PROTOCOL_FEE_BPS,
-    );
+    assert_eq!(config.protocol_fee_bps, INITIAL_PROTOCOL_FEE_BPS,);
 }

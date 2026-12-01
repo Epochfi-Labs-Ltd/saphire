@@ -1,0 +1,1 @@
+large-error-ignored = ["litesvm::types::FailedTransactionMetadata"]

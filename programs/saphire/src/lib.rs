@@ -13,10 +13,6 @@ declare_id!("F9VadtDtoBZcTn3DACUYAFQMrUYFe6BJp462ssLW1VaV");
 pub mod saphire {
     use super::*;
 
-    pub fn initialize(ctx: Context<Initialize>) -> Result<()> {
-        initialize::handler(ctx)
-    }
-
     pub fn init_config(
         ctx: Context<InitConfig>,
         protocol_fee_bps: u16,

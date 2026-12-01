@@ -27,6 +27,7 @@ anchor-spl = { version = "1.2.2", features = ["token"] }
 
 [dev-dependencies]
 litesvm = "0.18.2"
+litesvm-token = "0.18.3"
 solana-account = "4"
 solana-keypair = "3"
 solana-message = "4"

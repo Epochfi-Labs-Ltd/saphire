@@ -4,4 +4,8 @@ use anchor_lang::prelude::*;
 pub enum ErrorCode {
     #[msg("Custom error message")]
     CustomError,
+    #[msg("Invalid instruction params")]
+    InvalidParams,
+    #[msg("Unauthorized access")]
+    UnauthorizedAccess,
 }

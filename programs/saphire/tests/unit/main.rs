@@ -3,4 +3,5 @@
 #[path = "../fixtures/mod.rs"]
 mod fixtures;
 
-mod test_initialize;
+mod test_init_config;
+mod test_update_config;

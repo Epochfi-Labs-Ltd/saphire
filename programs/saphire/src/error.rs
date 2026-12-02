@@ -8,4 +8,14 @@ pub enum ErrorCode {
     InvalidParams,
     #[msg("Unauthorized access")]
     UnauthorizedAccess,
+    #[msg("Signer is not the trader that owns this account")]
+    NotTrader,
+    #[msg("Token account mint does not match the settlement mint")]
+    WrongMint,
+    #[msg("Vault token balance moved by a different amount than the recorded balance")]
+    MirrorMismatch,
+    #[msg("Amount exceeds free margin (balance minus locked)")]
+    InsufficientFreeMargin,
+    #[msg("Arithmetic overflow")]
+    MathOverflow,
 }

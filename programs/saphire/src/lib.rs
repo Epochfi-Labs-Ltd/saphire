@@ -1,5 +1,6 @@
 pub mod constants;
 pub mod error;
+pub mod events;
 pub mod instructions;
 pub mod state;
 
@@ -30,5 +31,17 @@ pub mod saphire {
     ) -> Result<()> {
         ctx.accounts
             .update_config(protocol_fee_bps, rate_ceiling, paused)
+    }
+
+    pub fn init_trader_margin(ctx: Context<InitTraderMargin>) -> Result<()> {
+        ctx.accounts.init_trader_margin(ctx.bumps)
+    }
+
+    pub fn deposit_margin(ctx: Context<DepositWithdraw>, amount: u64) -> Result<()> {
+        ctx.accounts.deposit(amount)
+    }
+
+    pub fn withdraw_margin(ctx: Context<DepositWithdraw>, amount: u64) -> Result<()> {
+        ctx.accounts.withdraw(amount)
     }
 }

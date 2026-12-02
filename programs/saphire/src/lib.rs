@@ -31,4 +31,8 @@ pub mod saphire {
         ctx.accounts
             .update_config(protocol_fee_bps, rate_ceiling, paused)
     }
+
+    pub fn init_trader_margin(ctx: Context<InitTraderMargin>) -> Result<()> {
+        ctx.accounts.init_trader_margin(ctx.bumps)
+    }
 }

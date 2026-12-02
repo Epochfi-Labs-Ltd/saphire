@@ -2,8 +2,10 @@
 #![allow(dead_code)]
 
 pub mod accounts;
+pub mod margin;
 
 pub use accounts::*;
+pub use margin::*;
 
 use {
     anchor_lang::{prelude::Pubkey, solana_program::instruction::Instruction, AccountDeserialize},

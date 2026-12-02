@@ -4,4 +4,5 @@
 mod fixtures;
 
 mod test_init_config;
+mod test_init_trader_margin;
 mod test_update_config;

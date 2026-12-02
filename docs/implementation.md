@@ -40,12 +40,15 @@ Instruction cards and account cards for the FRA program. Read the two maps, then
 | pause_program / resume_program | IX-15/16 | A | admin | — | Config |
 | withdraw_margin | IX-17 | B | trader | — | TraderMargin, margin_vault |
 | open_position | IX-18 | B | trader | Position | TraderMargin, Reserve, Market, fee_vault |
-| open_position_signed | IX-19 | B | trader (+ operator signature) | Position, UsedNonce | TraderMargin, Reserve, Market, fee_vault |
+| open_position_signed | IX-19 | B | trader + operator (co-signer) | Position | TraderMargin, Reserve, Market, fee_vault |
 | close_position | IX-20 | B | trader | — | Position, TraderMargin, Reserve, Market, both vaults |
 | publish_fixing | IX-21 | C | operator | Fixing | — |
 | settle_position | IX-22 | C | anyone | — | Position, TraderMargin, Reserve, Market, both vaults |
 | unwind_position | IX-23 | C | anyone | — | Position, TraderMargin, Reserve, Market |
-| close_used_nonce | IX-24 | B/C | trader | — | UsedNonce (close) |
+| ~~close_used_nonce~~ | IX-24 | — | — | — | removed by D1 (no `UsedNonce`) |
+| post_offer | IX-25 | B | operator | Offer | — |
+| accept_offer | IX-26 | B | trader | Position | TraderMargin, Reserve, Market, fee_vault, Offer (close) |
+| cancel_offer | IX-27 | B | operator | — | Offer (close) |
 
 ---
 
@@ -53,7 +56,7 @@ Instruction cards and account cards for the FRA program. Read the two maps, then
 
 ### Config `A`
 - **Seeds** `[b"config"]` · one per program
-- **Created by** IX-01 · **Written by** IX-02, IX-15, IX-16 · **Read by** IX-18, IX-19 (paused, fee, fee_vault), IX-08, IX-21 (rate_ceiling)
+- **Created by** IX-01 · **Written by** IX-02, IX-15, IX-16 · **Read by** IX-18, IX-19, IX-26 (paused, fee, fee_vault), IX-25 (paused, rate_ceiling), IX-08, IX-21 (rate_ceiling)
 ```rust
 pub struct Config { pub authority: Pubkey, pub protocol_fee_bps: u16, pub fee_vault: Pubkey, pub rate_ceiling: u64, pub paused: bool, pub bump: u8 }
 ```
@@ -68,7 +71,7 @@ pub struct OperatorRegistration { pub operator: Pubkey, pub active: bool, pub bu
 
 ### Market `A`
 - **Seeds** `[b"market", benchmark_id, settlement_mint, start_offset_months, tenor_months]`
-- **Created by** IX-05 · **Written by** IX-13/14 (`status`); IX-18/19/20 and IX-22/23 (`open_interest`); IX-18/19 (`position_count`) · **Read by** everything else
+- **Created by** IX-05 · **Written by** IX-13/14 (`status`); IX-18/19/26, IX-20 and IX-22/23 (`open_interest`); IX-18/19/26 (`position_count`) · **Read by** everything else
 ```rust
 pub struct Market {
     pub operator: Pubkey, pub keeper: Pubkey, pub benchmark_id: u8, pub settlement_mint: Pubkey,
@@ -82,7 +85,7 @@ pub enum MarketStatus { Active, Halted, Closed }
 
 ### Reserve `A` (+ `reserve_vault`)
 - **Seeds** `[b"reserve", market]` · vault: token account, authority = Reserve PDA
-- **Created by** IX-05 · **Written by** IX-06/07 (`balance`); IX-18/19 (`committed` +); IX-20, IX-22, IX-23 (`committed` −, `balance` ±)
+- **Created by** IX-05 · **Written by** IX-06/07 (`balance`); IX-18/19/26 (`committed` +); IX-20, IX-22, IX-23 (`committed` −, `balance` ±)
 ```rust
 pub struct Reserve { pub market: Pubkey, pub vault: Pubkey, pub balance: u64, pub committed: u64, pub bump: u8 }
 ```
@@ -98,14 +101,14 @@ pub struct Quote { pub market: Pubkey, pub fixed_mid: u64, pub half_spread_bps: 
 
 ### Eligibility `A`
 - **Seeds** `[b"eligible", market, trader]`
-- **Created by** IX-09 · **Written by** IX-09 (re-admit), IX-10 · **Read by** IX-11, IX-12, IX-18, IX-19 — never by withdraw, close, settle, unwind
+- **Created by** IX-09 · **Written by** IX-09 (re-admit), IX-10 · **Read by** IX-11, IX-12, IX-18, IX-19, IX-25, IX-26 — never by withdraw, close, settle, unwind
 ```rust
 pub struct Eligibility { pub market: Pubkey, pub trader: Pubkey, pub active: bool, pub bump: u8 }
 ```
 
 ### TraderMargin `B` (+ `margin_vault`)
 - **Seeds** `[b"margin", market, trader]` · vault: token account, authority = TraderMargin PDA
-- **Created by** IX-11 · **Written by** IX-12, IX-17 (`balance`); IX-18/19 (`locked` +, `balance` − fee, `open_positions` +); IX-20, IX-22, IX-23 (`locked` −, `balance` ±, `open_positions` −)
+- **Created by** IX-11 · **Written by** IX-12, IX-17 (`balance`); IX-18/19/26 (`locked` +, `balance` − fee, `open_positions` +); IX-20, IX-22, IX-23 (`locked` −, `balance` ±, `open_positions` −)
 ```rust
 pub struct TraderMargin { pub market: Pubkey, pub trader: Pubkey, pub vault: Pubkey, pub balance: u64, pub locked: u64, pub open_positions: u32, pub bump: u8 }
 ```
@@ -113,7 +116,7 @@ pub struct TraderMargin { pub market: Pubkey, pub trader: Pubkey, pub vault: Pub
 
 ### Position `B`
 - **Seeds** `[b"position", market, trader, position_count_le]`
-- **Created by** IX-18, IX-19 · **Written by** IX-20 (→ Closed), IX-22 (→ Settled), IX-23 (→ Unwound) · never closed in v1
+- **Created by** IX-18, IX-19, IX-26 · **Written by** IX-20 (→ Closed), IX-22 (→ Settled), IX-23 (→ Unwound) · never closed in v1
 ```rust
 pub struct Position {
     pub market: Pubkey, pub trader: Pubkey, pub nonce: u64, pub side: Side, pub notional: u64, pub fixed_rate: u64,
@@ -122,17 +125,22 @@ pub struct Position {
     pub status: PositionStatus, pub settled_amount: i64, pub settled_at: i64, pub bump: u8,
 }
 pub enum Side { PayFixed, ReceiveFixed }
-pub enum Origin { Quote, Rfq }
+pub enum Origin { Quote, Rfq, Offer }
 pub enum PositionStatus { Open, Closed, Settled, Unwound }
 ```
 - Terms (`side, notional, fixed_rate, period_*`) never change after creation (REQ-82); status only moves Open → terminal (REQ-84)
 
-### UsedNonce `B`
-- **Seeds** `[b"nonce", market, trader, nonce_le]`
-- **Created by** IX-19 · **Closed by** IX-24 (optional) · replay protection for signed deals. *Dropped entirely if IX-19 moves to the co-signer design (see IX-19).*
+### Offer `B`
+- **Seeds** `[b"offer", market, trader, offer_id_le]` · `offer_id` chosen by the operator
+- **Created by** IX-25 · **Closed by** IX-26 (accepted, which opens a Position) or IX-27 (cancelled or expired), rent to operator · **Read by** IX-26
 ```rust
-pub struct UsedNonce { pub market: Pubkey, pub trader: Pubkey, pub nonce: u64, pub position: Pubkey, pub bump: u8 }
+pub struct Offer {
+    pub market: Pubkey, pub trader: Pubkey, pub offer_id: u64, pub side: Side, pub notional: u64, pub fixed_rate: u64,
+    pub period_start: i64, pub period_end: i64, pub expires_at: i64, pub bump: u8,
+}
 ```
+- An operator-posted deal waiting for the trader to accept (state OPEN). There is no status field: if the account exists, the offer is open. `side` is the trader's side. Terms never change. To amend, cancel and post a new offer
+- Replaces `UsedNonce`, removed by D1. RFQ deals (IX-19) are co-signed, so they need no on-chain replay record
 
 ### Fixing `C`
 - **Seeds** `[b"fixing", market, period_start_le, period_end_le]` · one per period per market
@@ -405,28 +413,61 @@ Implements: REQ-27–41, 74a
 
 **Errors** · `ProgramPaused`, `MarketHalted`, `NotEligible`, `QuoteStale`, `NotionalOutOfBounds`, `OpenInterestCap`, `InsufficientFreeMargin`, `InsufficientReserve`
 
-### IX-19 `open_position_signed(deal: SignedDeal)` `B` `trader` + operator signature
+### IX-19 `open_position_signed(deal: DealTerms)` `B` `trader` + `operator` co-signer
 Implements: REQ-42–50 (collapsed), then REQ-29–35, 37, 38, 40, 41
 
-> **Under review (24 Nov):** make the operator a co-signer of this transaction instead of verifying a detached signature. Co-signer version: add `operator` · signer · `market.operator == operator`; drop `instructions_sysvar`, `used_nonce` and validation steps 1 and 5; keep expiry and period checks. One transaction, runtime-verified, no `UsedNonce` account. Text below is the current detached-signature design.
+> **Decided (D1, 2 Dec):** the operator co-signs the trader's transaction (RFQ flow). The runtime checks both signatures, so there is no Ed25519 instruction, no Instructions-sysvar parsing and no `UsedNonce` account. Replay is handled by the runtime: a signed transaction lands at most once and expires with its recent blockhash (~60–90 s), and every new open needs a new operator signature. A durable nonce can come later if operators need approvals that last longer. Operator-initiated deals use the two-step offer flow instead (IX-25–27).
 
-`SignedDeal { side, notional, fixed_rate, period_start, period_end, expires_at, nonce }`
+`DealTerms { side, notional, fixed_rate, period_start, period_end, expires_at }`
 
 **Accounts** · as IX-18 **minus** `quote`, **plus**
-- `instructions_sysvar` · `address = sysvar::instructions::ID`
-- `used_nonce` INIT · seeds `[b"nonce", market, trader, deal.nonce.to_le_bytes()]`
+- `operator` · signer · `market.operator == operator`
 
 **Validation**
-1. Previous instruction in the tx is `ed25519_program`; one signature; `pubkey == market.operator`; `message == borsh(DealMessage { domain: b"FRADEAL1", program_id, market, trader, ..deal })`
-2. `now < deal.expires_at`
-3. `now < deal.period_start`
-4. period dates consistent with offset/tenor within `ROLL_TOLERANCE` via `derive_period`
-5. `used_nonce` init succeeded (replay)
-6. IX-18 checks 1, 3 (market bounds only), 4, 5, 6, 7 — quote freshness and the at-quote cap do not apply
+1. `now < deal.expires_at`
+2. `now < deal.period_start`
+3. period dates consistent with offset/tenor within `ROLL_TOLERANCE` via `derive_period`
+4. IX-18 checks 1, 3 (market bounds only), 4, 5, 6, 7. Quote freshness and the at-quote cap do not apply
 
-**Logic** · `K = deal.fixed_rate`, dates from the deal, `days` computed · IX-18 logic 3–8 with `origin = Rfq` · `used_nonce = { market, trader, nonce, position }` · emit `PositionOpened`, `DealNonceUsed`
+**Logic** · `K = deal.fixed_rate`, dates from the deal, `days` computed · IX-18 logic 3–8 with `origin = Rfq` · emit `PositionOpened`
 
-**Errors** · `MissingSignature`, `BadSigner`, `MessageMismatch`, `OfferExpired`, `PeriodStarted`, `BadPeriod`, `NonceUsed` + IX-18 set
+**Errors** · `NotOperator`, `OfferExpired`, `PeriodStarted`, `BadPeriod` + IX-18 set
+
+**Off-chain** · the trader builds the transaction (trader pays fees) and sends it to the operator's signing bot. The bot checks the terms against the RFQ it quoted, adds its signature and returns the transaction. The trader signs and submits.
+
+### IX-25 `post_offer(offer_id: u64, terms: DealTerms)` `B` `operator`
+Implements: two-step operator → trader flow (D1)
+
+**Accounts** · `operator` signer, payer, `market.operator == operator` · `config` R · `market` R · `trader` unchecked (the trader the offer is for) · `eligibility` R, seeds `[b"eligible", market, trader]`, `constraint = active` · `offer` INIT, seeds `[b"offer", market, trader, offer_id.to_le_bytes()]` · `clock`, `system_program`
+
+**Validation** · `!config.paused` · `market.status == Active` · `now < terms.expires_at` · `now < terms.period_start` · period dates consistent via `derive_period` · `min_notional <= notional <= max_notional` · `0 < fixed_rate <= config.rate_ceiling`. Margin and reserve are not checked or locked here. IX-26 does that when the trader accepts.
+
+**Logic** · write Offer · emit `OfferPosted`
+
+**Errors** · `NotOperator`, `ProgramPaused`, `MarketHalted`, `NotEligible`, `OfferExpired`, `PeriodStarted`, `BadPeriod`, `NotionalOutOfBounds`, `RateOutOfRange`
+
+### IX-26 `accept_offer()` `B` `trader`
+Implements: REQ-29–35, 37, 38, 40, 41 (two-step flow, D1)
+
+**Accounts** · as IX-18 **minus** `quote`, **plus**
+- `offer` CLOSE (rent → `operator`) · seeds `[b"offer", market, trader, offer.offer_id.to_le_bytes()]` · `has_one = market` · `offer.trader == trader`
+- `operator` W, unchecked · `== market.operator` (rent receiver)
+
+**Validation** · `now < offer.expires_at` · `now < offer.period_start` · IX-18 checks 1, 3 (market bounds only), 4, 5, 6, 7
+
+**Logic** · `K = offer.fixed_rate`, side and dates from the offer, `days` computed · IX-18 logic 3–8 with `origin = Offer` · close Offer · emit `PositionOpened`, `OfferAccepted`
+
+**Errors** · `NotTrader`, `OfferExpired`, `PeriodStarted` + IX-18 set
+
+### IX-27 `cancel_offer()` `B` `operator` `halt-ok` `pause-ok`
+
+**Accounts** · `operator` signer, rent receiver, `market.operator == operator` · `market` R · `offer` CLOSE, `has_one = market`
+
+**Validation** · none beyond the signer. If the Offer exists, it is still OPEN. Also used to reclaim rent from expired offers
+
+**Logic** · close, rent to operator · emit `OfferCancelled`
+
+**Errors** · `NotOperator`
 
 ### IX-20 `close_position()` `B` `trader` `halt-ok` `pause-ok`
 Implements: REQ-64–68, 74
@@ -499,16 +540,6 @@ Implements: REQ-69–71, 74
 
 **Errors** · `NotOpen`, `GraceNotElapsed`, `FixingExists`, `BadFixingAddress`
 
-### IX-24 `close_used_nonce()` `B/C` `trader` *(optional)*
-
-**Accounts** · `trader` signer, rent receiver · `position` R, `position.trader == trader` · `used_nonce` CLOSE, `used_nonce.position == position`
-
-**Validation** · `position.status != Open`
-
-**Logic** · close, rent to trader
-
-**Errors** · `PositionStillOpen`
-
 ---
 
 ## Error enum
@@ -521,9 +552,9 @@ pub enum FraError {
     InvalidParams, WrongMint, MirrorMismatch,
     InsufficientWithdrawable, InsufficientFreeMargin, InsufficientReserve,
     QuoteStale, SpreadTooWide, RateOutOfRange, NotionalOutOfBounds, OpenInterestCap,
-    MissingSignature, BadSigner, MessageMismatch, OfferExpired, PeriodStarted, BadPeriod, NonceUsed,
+    OfferExpired, PeriodStarted, BadPeriod, // signed deal / offer (IX-19, IX-25–27)
     NotOpen, UseSettle, PeriodNotEnded, FixingExists, FixingMissing, FixingMismatch, GraceNotElapsed, BadFixingAddress,
-    PositionStillOpen, MathOverflow,
+    MathOverflow,
 }
 ```
 

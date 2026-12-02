@@ -17,7 +17,7 @@ capped at the losing side's locked amount. Pay-fixed gains when the fixing L end
 | --- | --- | --- |
 | **Admin** (`Config.authority`) | initialize/update config (fees, rate ceiling), register operators, pause/resume the program | create markets, admit traders, touch margin or positions |
 | **Operator** | create and control its market: fund/withdraw reserve, publish the daily quote, admit/suspend traders, halt/resume, publish the fixing, sign RFQ deals | change fees, settle, alter a position |
-| **Trader** | deposit/withdraw USDC margin, open at quote or from a signed RFQ deal, close early | anything on the market or reserve |
+| **Trader** | deposit/withdraw USDC margin, open at quote, open an RFQ deal co-signed by the operator, accept an operator's offer, close early | anything on the market or reserve |
 | **Anyone** (crank) | `settle_position`, `unwind_position` | anything else |
 
 ## Instructions by segment
@@ -29,7 +29,7 @@ Three segments, three owners, dependencies A → B → C.
 | Segment | Owner | Instructions |
 | --- | --- | --- |
 | **A — Market & Reserve** | Ritam | `initialize_config`, `update_config`, `register_operator`, `deactivate_operator` (admin) · `create_market`, `fund_reserve`, `withdraw_reserve`, `publish_quote`, `admit_trader`, `suspend_trader`, `halt_market`, `resume_market` (operator) · `pause_program`, `resume_program` (admin) |
-| **B — Positions** | Liam | `init_trader_margin`, `deposit_margin`, `withdraw_margin`, `open_position`, `open_position_signed`, `close_position` (trader) · shared `fra_math` crate |
+| **B — Positions** | Liam | `init_trader_margin`, `deposit_margin`, `withdraw_margin`, `open_position`, `open_position_signed`, `accept_offer`, `close_position` (trader) · `post_offer`, `cancel_offer` (operator) · shared `fra_math` crate |
 | **C — Fixing & Settlement** | Greg | `publish_fixing` (operator) · `settle_position`, `unwind_position` (anyone) · keeper cron · fuzz suite for the cross-cutting rules |
 
 ## Accounts
@@ -48,20 +48,21 @@ One owning segment per account defines the layout; the ownership table in the im
 | `Eligibility` | `["eligible", market, trader]` | per-market whitelist |
 | `TraderMargin` (+ vault) | `["margin", market, trader]` | balance, locked; free = balance − locked |
 | `Position` | `["position", market, trader, position_count]` | the FRA: side, N, K, period dates, locks, status |
-| `UsedNonce` | `["nonce", market, trader, nonce]` | replay protection for signed deals |
+| `Offer` | `["offer", market, trader, offer_id]` | operator-posted deal waiting for the trader to accept |
 | `Fixing` | `["fixing", market, period_start, period_end]` | realised rate for a period, immutable |
 
 Units: amounts are USDC base units (u64); rates are u64 scaled 10⁴ per percent (4.0700% = 40700, 1 bp = 100); bps are u16; dates are Unix seconds; locks/commits/fees round up, PnL truncates toward zero — all in `fra_math`.
 
 ## Order lifecycle
 
-RFQ negotiation and amendments happen off-chain as signed messages; the chain sees only the agreed deal (or a program-priced open with no RFQ). Once Open a deal is live and unamendable. Forward and Live are phases of one stored status, split by the clock at `period_start`.
+There are three ways to open. A trader-initiated RFQ is negotiated off-chain and submitted in one transaction co-signed by the operator. An operator-initiated deal is posted on-chain as an Offer, and the trader accepts it in a second transaction. A program-priced open at the quote needs no RFQ. Once Open a deal is live and unamendable. Forward and Live are phases of one stored status, split by the clock at `period_start`.
 
 ![Order state machine](docs/diagrams/state-machine.svg)
 
 | State | Where | Leaves by |
 | --- | --- | --- |
-| REQUESTED → QUOTED → AGREED | off-chain | trader submits the signed deal before `period_start` |
+| REQUESTED → QUOTED → AGREED | off-chain | trader submits the operator-co-signed open before `period_start` → OPEN · FORWARD |
+| OPEN | on-chain (`Offer`) | trader accepts before `expires_at` and `period_start` → OPEN · FORWARD; operator cancels → gone |
 | OPEN · FORWARD | on-chain | clock reaches `period_start`; or trader closes early → CLOSED |
 | OPEN · LIVE | on-chain | fixing published and anyone settles → SETTLED; early close → CLOSED; no fixing after grace → UNWOUND |
 | SETTLED / CLOSED / UNWOUND | terminal | — |
@@ -78,9 +79,9 @@ Every shared thing needs an agreed interface before either side codes it; the sh
 | --- | --- |
 | the accounts above; executable quote (mid ± spread, size, freshness); deal verification; locks, commitments, fees, settlement arithmetic and caps; the fixing record | RFQ negotiation; the operator's pricing engine and hedging book (closed); SOFR compounding script (inputs hashed into `Fixing.source_hash`); keeper cron; indexer |
 
-## Open design question
+## Signed deals (decision D1)
 
-`open_position_signed` currently verifies a detached operator Ed25519 signature over the Borsh-encoded deal via the Instructions sysvar. Under review: make the operator a **co-signer of the trader's transaction** instead — one transaction, runtime-verified, no signature parsing, no `UsedNonce` account. See the decision log.
+RFQ deals use a **co-signer**. The operator signs the trader's `open_position_signed` transaction, and the runtime verifies both signatures. There is no Ed25519 parsing and no `UsedNonce` account. Replay protection and expiry come from the transaction's recent blockhash plus `expires_at` and `now < period_start`. Operator-initiated deals use a **two-step flow**: `post_offer` creates an `Offer`, the trader calls `accept_offer`, and the operator can call `cancel_offer`. A durable nonce can be added later if needed. See [#2](https://github.com/Epochfi-Labs-Ltd/saphire/issues/2).
 
 ## Documents
 

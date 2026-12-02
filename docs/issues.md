@@ -55,9 +55,9 @@ Milestones: `M1 shared contract` · `M2 segments on fixture` · `M3 lifecycle de
 labels: type:decision, segment:B, segment:shared, priority:p0
 ---
 Greg's review (24 Nov): parsing an Ed25519 instruction via the sysvar is error-prone. Proposal: operator becomes a co-signer of the trader's open transaction; runtime verifies both; `UsedNonce` is dropped; expiry via blockhash/durable nonce plus `now < period_start`. Fallback: operator posts the deal on-chain, trader accepts in a second tx.
-- [ ] Decide
-- [ ] Update IX-19 card, account cards, error group "Signed deal", README
-- [ ] If co-signer: remove `UsedNonce`, IX-24, `NonceUsed`/`MissingSignature`/`BadSigner`/`MessageMismatch`
+- [x] Decide
+- [x] Update IX-19 card, account cards, error group "Signed deal", README
+- [x] If co-signer: remove `UsedNonce`, IX-24, `NonceUsed`/`MissingSignature`/`BadSigner`/`MessageMismatch`
 
 ### D2 · Decision: index_start_date anchor for the daily rate index
 labels: type:decision, segment:C, segment:A, priority:p0
@@ -81,7 +81,7 @@ labels: type:decision, segment:A, segment:B, priority:p1
 - [ ] G2 `close_market` (operator, OI = 0) or drop `MarketStatus::Closed`
 - [ ] G3 drop `Market.keeper` or keep as roadmap field
 - [ ] G4 market risk params immutable vs `update_market`
-- [ ] G5 keep or cut IX-02 `update_config`, IX-24 `close_used_nonce`
+- [ ] G5 keep or cut IX-02 `update_config` (IX-24 `close_used_nonce` removed by D1)
 - [ ] G6 Position accounts never closed (rent) — accept for v1
 - [ ] G7 early-close fee → reserve, protocol fee → fee vault (confirm)
 
@@ -241,7 +241,7 @@ Refusal order as the card; worked example must reproduce exactly (K 40700, lock/
 labels: segment:B, type:feature, priority:p1
 blocked by: B4, D1
 ---
-Implement whichever D1 chose. Tests: happy, expired, after period_start, bad period, replay (nonce or tx), wrong operator, non-operator signer.
+Co-signer design (D1). Tests: happy, expired, after period_start, bad period, operator signature missing, non-operator co-signer. Also implement the two-step flow IX-25 `post_offer`, IX-26 `accept_offer`, IX-27 `cancel_offer`. Tests: accept happy, wrong trader, expired, after period_start, cancel, accept after cancel.
 
 ### B6 · IX-20 close_position (early)
 labels: segment:B, type:feature, priority:p1
@@ -259,7 +259,7 @@ Returns the Position address; C builds settle tests on it from end of week 1.
 labels: segment:B, type:infra, priority:p2
 blocked by: D1
 ---
-Signs the Borsh deal (or co-signs the tx); refuses nonce reuse; short expiry. Only what the demo needs.
+Co-signs the trader's `open_position_signed` tx after checking the terms against its RFQ quote, with a short `expires_at`. Posts and cancels offers. Only what the demo needs.
 
 ---
 

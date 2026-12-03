@@ -50,4 +50,8 @@ pub mod saphire {
     ) -> Result<()> {
         ctx.accounts.withdraw(amount)
     }
+
+    pub fn register_operator(ctx: Context<RegisterOperator>) -> Result<()> {
+        ctx.accounts.register_operator(ctx.bumps)
+    }
 }

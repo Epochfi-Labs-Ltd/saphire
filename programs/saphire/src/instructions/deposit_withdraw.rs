@@ -48,7 +48,10 @@ enum Direction {
 }
 
 impl<'info> DepositWithdraw<'info> {
-    pub fn deposit(&mut self, amount: u64) -> Result<()> {
+    pub fn deposit(
+        &mut self,
+        amount: u64,
+    ) -> Result<()> {
         // TODO(#9): require an active Eligibility (`[b"eligible", market, trader]`) @ NotEligible
         // once Segment A lands the Eligibility struct. Withdraw must keep skipping it (REQ-26).
         require!(amount > 0, ErrorCode::InvalidParams);
@@ -69,7 +72,10 @@ impl<'info> DepositWithdraw<'info> {
         Ok(())
     }
 
-    pub fn withdraw(&mut self, amount: u64) -> Result<()> {
+    pub fn withdraw(
+        &mut self,
+        amount: u64,
+    ) -> Result<()> {
         require!(amount > 0, ErrorCode::InvalidParams);
         require!(
             amount <= self.trader_margin.free(),
@@ -88,7 +94,11 @@ impl<'info> DepositWithdraw<'info> {
         Ok(())
     }
 
-    fn move_tokens(&mut self, direction: Direction, amount: u64) -> Result<()> {
+    fn move_tokens(
+        &mut self,
+        direction: Direction,
+        amount: u64,
+    ) -> Result<()> {
         let vault_before = self.margin_vault.amount;
 
         let market = self.trader_margin.market;

@@ -37,11 +37,17 @@ pub mod saphire {
         ctx.accounts.init_trader_margin(ctx.bumps)
     }
 
-    pub fn deposit_margin(ctx: Context<DepositWithdraw>, amount: u64) -> Result<()> {
+    pub fn deposit_margin(
+        ctx: Context<DepositWithdraw>,
+        amount: u64,
+    ) -> Result<()> {
         ctx.accounts.deposit(amount)
     }
 
-    pub fn withdraw_margin(ctx: Context<DepositWithdraw>, amount: u64) -> Result<()> {
+    pub fn withdraw_margin(
+        ctx: Context<DepositWithdraw>,
+        amount: u64,
+    ) -> Result<()> {
         ctx.accounts.withdraw(amount)
     }
 }

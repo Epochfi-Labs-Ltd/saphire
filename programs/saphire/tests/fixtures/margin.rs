@@ -120,7 +120,10 @@ pub fn fund_token_account(
     token_account
 }
 
-pub fn token_balance(ctx: &TestContext, token_account: &Pubkey) -> u64 {
+pub fn token_balance(
+    ctx: &TestContext,
+    token_account: &Pubkey,
+) -> u64 {
     get_spl_account::<SplTokenAccount>(&ctx.svm, token_account)
         .expect("token account not found")
         .amount
@@ -188,7 +191,11 @@ impl MarginSetup {
 }
 
 // TODO(#9): take a real Market (and admit the trader) once Segment A lands create_market / admit_trader.
-pub fn setup_test_margin(ctx: &mut TestContext, mint: Pubkey, wallet_tokens: u64) -> MarginSetup {
+pub fn setup_test_margin(
+    ctx: &mut TestContext,
+    mint: Pubkey,
+    wallet_tokens: u64,
+) -> MarginSetup {
     let trader = new_funded_trader(ctx);
     let market = Pubkey::new_unique();
     init_test_trader_margin(ctx, &trader, market, mint).expect("init_trader_margin failed");
@@ -249,7 +256,10 @@ pub fn withdraw_test_margin(
 }
 
 /// Asserts the transaction failed and its logs mention `expected` (an error name or message).
-pub fn assert_fails_with(result: TransactionResult, expected: &str) {
+pub fn assert_fails_with(
+    result: TransactionResult,
+    expected: &str,
+) {
     let err = result.expect_err("transaction should fail");
     assert!(
         err.meta.logs.iter().any(|log| log.contains(expected)),

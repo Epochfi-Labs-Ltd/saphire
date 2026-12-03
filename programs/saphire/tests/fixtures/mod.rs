@@ -3,9 +3,11 @@
 
 pub mod accounts;
 pub mod margin;
+pub mod operator;
 
 pub use accounts::*;
 pub use margin::*;
+pub use operator::*;
 
 use {
     anchor_lang::{prelude::Pubkey, solana_program::instruction::Instruction, AccountDeserialize},

@@ -54,4 +54,8 @@ pub mod saphire {
     pub fn register_operator(ctx: Context<RegisterOperator>) -> Result<()> {
         ctx.accounts.register_operator(ctx.bumps)
     }
+
+    pub fn deactivate_operator(ctx: Context<DeactivateOperator>) -> Result<()> {
+        ctx.accounts.deactivate_operator()
+    }
 }

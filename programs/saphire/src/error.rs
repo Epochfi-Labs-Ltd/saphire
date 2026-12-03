@@ -20,4 +20,6 @@ pub enum ErrorCode {
     MathOverflow,
     #[msg("Invalid Admin")]
     InvalidAdminKey,
+    #[msg("Operator already deactivated")]
+    OperatorAlreadyDeactivated,
 }

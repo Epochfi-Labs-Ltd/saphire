@@ -42,7 +42,10 @@ pub struct InitTraderMargin<'info> {
 }
 
 impl<'info> InitTraderMargin<'info> {
-    pub fn init_trader_margin(&mut self, bumps: InitTraderMarginBumps) -> Result<()> {
+    pub fn init_trader_margin(
+        &mut self,
+        bumps: InitTraderMarginBumps,
+    ) -> Result<()> {
         self.trader_margin.set_inner(TraderMargin {
             market: self.market.key(),
             trader: self.trader.key(),

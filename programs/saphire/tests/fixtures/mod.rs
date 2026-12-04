@@ -3,9 +3,11 @@
 
 pub mod accounts;
 pub mod margin;
+pub mod operator;
 
 pub use accounts::*;
 pub use margin::*;
+pub use operator::*;
 
 use {
     anchor_lang::{prelude::Pubkey, solana_program::instruction::Instruction, AccountDeserialize},
@@ -47,7 +49,11 @@ impl TestContext {
     /// Signs with the payer plus `extra_signers` and sends `ixs` as one transaction.
     // `TransactionResult` is LiteSVM's type; its large Err variant is fine in tests.
     #[allow(clippy::result_large_err)]
-    pub fn send(&mut self, ixs: &[Instruction], extra_signers: &[&Keypair]) -> TransactionResult {
+    pub fn send(
+        &mut self,
+        ixs: &[Instruction],
+        extra_signers: &[&Keypair],
+    ) -> TransactionResult {
         let blockhash = self.svm.latest_blockhash();
         let msg = Message::new_with_blockhash(ixs, Some(&self.payer.pubkey()), &blockhash);
 
@@ -60,7 +66,10 @@ impl TestContext {
     }
 
     /// Fetches and deserializes an Anchor account (discriminator is checked).
-    pub fn fetch<T: AccountDeserialize>(&self, address: &Pubkey) -> T {
+    pub fn fetch<T: AccountDeserialize>(
+        &self,
+        address: &Pubkey,
+    ) -> T {
         let account = self
             .svm
             .get_account(address)

@@ -93,7 +93,10 @@ impl UpdateConfigTestContext {
     }
 }
 
-fn assert_error_contains(result: litesvm::types::TransactionResult, expected: &str) {
+fn assert_error_contains(
+    result: litesvm::types::TransactionResult,
+    expected: &str,
+) {
     let err = result.expect_err("transaction should fail");
 
     assert!(

@@ -18,4 +18,8 @@ pub enum ErrorCode {
     InsufficientFreeMargin,
     #[msg("Arithmetic overflow")]
     MathOverflow,
+    #[msg("Invalid Admin")]
+    InvalidAdminKey,
+    #[msg("Operator already deactivated")]
+    OperatorAlreadyDeactivated,
 }

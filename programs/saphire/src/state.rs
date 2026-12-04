@@ -1,5 +1,7 @@
 pub mod config;
+pub mod operator_data;
 pub mod trader_margin;
 
 pub use config::*;
+pub use operator_data::*;
 pub use trader_margin::*;

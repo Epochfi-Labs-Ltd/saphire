@@ -34,12 +34,18 @@ impl DepositWithdrawTestContext {
     }
 
     #[allow(clippy::result_large_err)]
-    fn deposit(&mut self, amount: u64) -> litesvm::types::TransactionResult {
+    fn deposit(
+        &mut self,
+        amount: u64,
+    ) -> litesvm::types::TransactionResult {
         deposit_test_margin(&mut self.ctx, &self.setup, amount)
     }
 
     #[allow(clippy::result_large_err)]
-    fn withdraw(&mut self, amount: u64) -> litesvm::types::TransactionResult {
+    fn withdraw(
+        &mut self,
+        amount: u64,
+    ) -> litesvm::types::TransactionResult {
         withdraw_test_margin(&mut self.ctx, &self.setup, amount)
     }
 
@@ -56,14 +62,21 @@ impl DepositWithdrawTestContext {
     }
 
     /// Stands in for open positions until IX-18 exists: writes `locked` directly.
-    fn set_locked(&mut self, locked: u64) {
+    fn set_locked(
+        &mut self,
+        locked: u64,
+    ) {
         let mut margin = self.margin();
         margin.locked = locked;
         let space = TraderMargin::DISCRIMINATOR.len() + TraderMargin::INIT_SPACE;
         install_anchor_account(&mut self.ctx, self.setup.trader_margin, &margin, space);
     }
 
-    fn assert_unchanged(&self, balance: u64, wallet: u64) {
+    fn assert_unchanged(
+        &self,
+        balance: u64,
+        wallet: u64,
+    ) {
         assert_eq!(self.margin().balance, balance, "margin balance changed");
         assert_eq!(self.vault_tokens(), balance, "vault tokens changed");
         assert_eq!(self.wallet_tokens(), wallet, "wallet tokens changed");

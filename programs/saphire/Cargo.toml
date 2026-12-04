@@ -24,6 +24,7 @@ custom-panic = []
 [dependencies]
 anchor-lang = "1.2.2"
 anchor-spl = { version = "1.2.2", features = ["token"] }
+borsh = "1.8.1"
 
 [dev-dependencies]
 litesvm = "0.18.2"

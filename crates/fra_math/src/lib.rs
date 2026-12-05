@@ -21,8 +21,10 @@
 #![cfg_attr(not(test), no_std)]
 
 mod error;
+mod rounding;
 
 pub use error::FraMathError;
+pub use rounding::*;
 
 pub type Result<T> = core::result::Result<T, FraMathError>;
 

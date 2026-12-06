@@ -10,7 +10,10 @@ pub struct Quote {
 }
 
 impl Quote {
-    pub fn rate_for(&self, side: Side) -> Result<u64> {
+    pub fn rate_for(
+        &self,
+        side: Side,
+    ) -> Result<u64> {
         compute_fixed_rate(self.fixed_mid, self.half_spread_bps, side)
     }
 }
@@ -85,7 +88,10 @@ impl Fra {
         )
     }
 
-    pub fn open_amounts(&self, params: OpenParams) -> Result<OpenAmounts> {
+    pub fn open_amounts(
+        &self,
+        params: OpenParams,
+    ) -> Result<OpenAmounts> {
         Ok(OpenAmounts {
             lock: bps_ceil(self.notional, params.initial_margin_bps)?,
             commit: bps_ceil(self.notional, params.operator_commit_bps)?,
@@ -93,7 +99,10 @@ impl Fra {
         })
     }
 
-    pub fn trader_pnl(&self, reference_rate: u64) -> Result<i128> {
+    pub fn trader_pnl(
+        &self,
+        reference_rate: u64,
+    ) -> Result<i128> {
         match self.side {
             Side::PayFixed => rate_pnl(self.notional, reference_rate, self.fixed_rate, self.days),
             Side::ReceiveFixed => {
@@ -135,7 +144,11 @@ impl Fra {
     }
 }
 
-fn cap(pnl: i128, locked_margin: u64, committed_reserve: u64) -> i128 {
+fn cap(
+    pnl: i128,
+    locked_margin: u64,
+    committed_reserve: u64,
+) -> i128 {
     pnl.clamp(-(locked_margin as i128), committed_reserve as i128)
 }
 

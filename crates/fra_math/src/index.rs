@@ -1,6 +1,10 @@
 use crate::{wide::mul_div_floor, FraMathError, Result, ACCRUAL_DENOMINATOR, INDEX_SCALE};
 
-pub fn compound_index(index: u128, rate: u64, days_applied: u16) -> Result<u128> {
+pub fn compound_index(
+    index: u128,
+    rate: u64,
+    days_applied: u16,
+) -> Result<u128> {
     if index == 0 {
         return Err(FraMathError::InvalidIndex);
     }
@@ -15,7 +19,11 @@ pub fn compound_index(index: u128, rate: u64, days_applied: u16) -> Result<u128>
     index.checked_add(accrual).ok_or(FraMathError::Overflow)
 }
 
-pub fn period_rate_from_index(start_index: u128, end_index: u128, days: u16) -> Result<u64> {
+pub fn period_rate_from_index(
+    start_index: u128,
+    end_index: u128,
+    days: u16,
+) -> Result<u64> {
     if start_index == 0 || end_index < start_index {
         return Err(FraMathError::InvalidIndex);
     }
@@ -46,12 +54,20 @@ impl RateIndex {
         Self { value: INDEX_SCALE }
     }
 
-    pub fn accrue(&mut self, rate: u64, days_applied: u16) -> Result<u128> {
+    pub fn accrue(
+        &mut self,
+        rate: u64,
+        days_applied: u16,
+    ) -> Result<u128> {
         self.value = compound_index(self.value, rate, days_applied)?;
         Ok(self.value)
     }
 
-    pub fn rate_since(&self, start: RateIndex, days: u16) -> Result<u64> {
+    pub fn rate_since(
+        &self,
+        start: RateIndex,
+        days: u16,
+    ) -> Result<u64> {
         period_rate_from_index(start.value, self.value, days)
     }
 }

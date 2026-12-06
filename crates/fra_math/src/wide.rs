@@ -1,6 +1,9 @@
 use crate::{FraMathError, Result};
 
-fn full_mul(a: u128, b: u128) -> (u128, u128) {
+fn full_mul(
+    a: u128,
+    b: u128,
+) -> (u128, u128) {
     const LOW_MASK: u128 = u64::MAX as u128;
     let (a_high, a_low) = (a >> 64, a & LOW_MASK);
     let (b_high, b_low) = (b >> 64, b & LOW_MASK);
@@ -16,7 +19,11 @@ fn full_mul(a: u128, b: u128) -> (u128, u128) {
     (high, low)
 }
 
-pub(crate) fn mul_div_floor(a: u128, b: u128, divisor: u128) -> Result<u128> {
+pub(crate) fn mul_div_floor(
+    a: u128,
+    b: u128,
+    divisor: u128,
+) -> Result<u128> {
     if divisor == 0 {
         return Err(FraMathError::Overflow);
     }

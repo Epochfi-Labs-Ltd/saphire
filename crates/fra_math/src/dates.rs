@@ -1,14 +1,20 @@
 use crate::{FraMathError, Result, SECONDS_PER_DAY};
 
 pub trait Calendar {
-    fn is_business_day(&self, day: i64) -> bool;
+    fn is_business_day(
+        &self,
+        day: i64,
+    ) -> bool;
 }
 
 #[derive(Debug, Clone, Copy, Default)]
 pub struct WeekendOnly;
 
 impl Calendar for WeekendOnly {
-    fn is_business_day(&self, day: i64) -> bool {
+    fn is_business_day(
+        &self,
+        day: i64,
+    ) -> bool {
         !matches!(weekday(day), Weekday::Saturday | Weekday::Sunday)
     }
 }
@@ -51,7 +57,11 @@ const MIN_YEAR: i64 = 1;
 const MAX_YEAR: i64 = 9999;
 
 // Howard Hinnant's days_from_civil / civil_from_days: https://howardhinnant.github.io/date_algorithms.html
-pub fn days_from_civil(year: i64, month: u32, day: u32) -> Result<i64> {
+pub fn days_from_civil(
+    year: i64,
+    month: u32,
+    day: u32,
+) -> Result<i64> {
     if !(MIN_YEAR..=MAX_YEAR).contains(&year)
         || !(1..=12).contains(&month)
         || !(1..=days_in_month(year, month)).contains(&day)
@@ -89,7 +99,10 @@ fn is_leap_year(year: i64) -> bool {
     (year % 4 == 0 && year % 100 != 0) || year % 400 == 0
 }
 
-fn days_in_month(year: i64, month: u32) -> u32 {
+fn days_in_month(
+    year: i64,
+    month: u32,
+) -> u32 {
     match month {
         4 | 6 | 9 | 11 => 30,
         2 if is_leap_year(year) => 29,
@@ -98,7 +111,10 @@ fn days_in_month(year: i64, month: u32) -> u32 {
     }
 }
 
-pub fn add_months(day: i64, months: u32) -> Result<i64> {
+pub fn add_months(
+    day: i64,
+    months: u32,
+) -> Result<i64> {
     let (year, month, day_of_month) = civil_from_days(day);
     let month_index = year * 12 + (month as i64 - 1) + months as i64;
     let target_year = month_index.div_euclid(12);
@@ -110,7 +126,10 @@ pub fn add_months(day: i64, months: u32) -> Result<i64> {
     days_from_civil(target_year, target_month, target_day)
 }
 
-fn following<C: Calendar>(day: i64, calendar: &C) -> i64 {
+fn following<C: Calendar>(
+    day: i64,
+    calendar: &C,
+) -> i64 {
     let mut candidate = day;
     while !calendar.is_business_day(candidate) {
         candidate += 1;
@@ -118,7 +137,10 @@ fn following<C: Calendar>(day: i64, calendar: &C) -> i64 {
     candidate
 }
 
-fn preceding<C: Calendar>(day: i64, calendar: &C) -> i64 {
+fn preceding<C: Calendar>(
+    day: i64,
+    calendar: &C,
+) -> i64 {
     let mut candidate = day;
     while !calendar.is_business_day(candidate) {
         candidate -= 1;
@@ -126,7 +148,10 @@ fn preceding<C: Calendar>(day: i64, calendar: &C) -> i64 {
     candidate
 }
 
-pub fn modified_following<C: Calendar>(day: i64, calendar: &C) -> i64 {
+pub fn modified_following<C: Calendar>(
+    day: i64,
+    calendar: &C,
+) -> i64 {
     let next = following(day, calendar);
     if civil_from_days(next).1 == civil_from_days(day).1 {
         next
@@ -153,16 +178,25 @@ pub fn derive_period<C: Calendar>(
     ))
 }
 
-pub fn next_business_day<C: Calendar>(timestamp: i64, calendar: &C) -> Result<i64> {
+pub fn next_business_day<C: Calendar>(
+    timestamp: i64,
+    calendar: &C,
+) -> Result<i64> {
     timestamp_of(following(day_of(timestamp) + 1, calendar))
 }
 
-pub fn days_until(from: i64, to: i64) -> Result<u16> {
+pub fn days_until(
+    from: i64,
+    to: i64,
+) -> Result<u16> {
     let days = day_of(to) - day_of(from);
     u16::try_from(days).map_err(|_| FraMathError::InvalidPeriod)
 }
 
-pub fn year_fraction_days(start: i64, end: i64) -> Result<u16> {
+pub fn year_fraction_days(
+    start: i64,
+    end: i64,
+) -> Result<u16> {
     if end <= start {
         return Err(FraMathError::InvalidPeriod);
     }
@@ -178,11 +212,19 @@ pub fn year_fraction_days(start: i64, end: i64) -> Result<u16> {
 mod tests {
     use super::*;
 
-    fn day(year: i64, month: u32, day_of_month: u32) -> i64 {
+    fn day(
+        year: i64,
+        month: u32,
+        day_of_month: u32,
+    ) -> i64 {
         days_from_civil(year, month, day_of_month).unwrap()
     }
 
-    fn timestamp(year: i64, month: u32, day_of_month: u32) -> i64 {
+    fn timestamp(
+        year: i64,
+        month: u32,
+        day_of_month: u32,
+    ) -> i64 {
         day(year, month, day_of_month) * SECONDS_PER_DAY
     }
 

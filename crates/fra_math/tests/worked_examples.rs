@@ -3,7 +3,11 @@ use fra_math::{
     WeekendOnly, INDEX_SCALE, SECONDS_PER_DAY,
 };
 
-fn timestamp(year: i64, month: u32, day: u32) -> i64 {
+fn timestamp(
+    year: i64,
+    month: u32,
+    day: u32,
+) -> i64 {
     days_from_civil(year, month, day).unwrap() * SECONDS_PER_DAY
 }
 

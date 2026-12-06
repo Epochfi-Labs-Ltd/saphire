@@ -15,7 +15,11 @@ impl Side {
     }
 }
 
-pub fn compute_fixed_rate(mid: u64, half_spread_bps: u16, side: Side) -> Result<u64> {
+pub fn compute_fixed_rate(
+    mid: u64,
+    half_spread_bps: u16,
+    side: Side,
+) -> Result<u64> {
     let spread = half_spread_bps as u64 * RATE_UNITS_PER_BP;
     match side {
         Side::PayFixed => mid.checked_add(spread).ok_or(FraMathError::Overflow),
@@ -23,7 +27,12 @@ pub fn compute_fixed_rate(mid: u64, half_spread_bps: u16, side: Side) -> Result<
     }
 }
 
-pub fn rate_pnl(notional: u64, rate_a: u64, rate_b: u64, days: u16) -> Result<i128> {
+pub fn rate_pnl(
+    notional: u64,
+    rate_a: u64,
+    rate_b: u64,
+    days: u16,
+) -> Result<i128> {
     let rate_difference = rate_a as i128 - rate_b as i128;
     let numerator = (notional as i128)
         .checked_mul(rate_difference)

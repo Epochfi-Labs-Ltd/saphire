@@ -1,6 +1,9 @@
 use crate::{FraMathError, Result, BPS_DENOMINATOR};
 
-pub fn bps_ceil(amount: u64, bps: u16) -> Result<u64> {
+pub fn bps_ceil(
+    amount: u64,
+    bps: u16,
+) -> Result<u64> {
     let denominator = BPS_DENOMINATOR as u128;
     let scaled = amount as u128 * bps as u128;
     let rounded_up = scaled.div_ceil(denominator);

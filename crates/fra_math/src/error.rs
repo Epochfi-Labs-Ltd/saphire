@@ -19,7 +19,10 @@ pub enum FraMathError {
 }
 
 impl fmt::Display for FraMathError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(
+        &self,
+        formatter: &mut fmt::Formatter<'_>,
+    ) -> fmt::Result {
         let message = match self {
             Self::Overflow => "arithmetic overflow",
             Self::RateUnderflow => "spread is larger than the mid rate",

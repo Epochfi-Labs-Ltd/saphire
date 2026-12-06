@@ -1,5 +1,5 @@
 use crate::error::ErrorCode;
-use crate::state::{Config, Market, MarketStatus, OperatorData, Reserve};
+use crate::state::{Config, CreateMarketParams, Market, MarketStatus, OperatorData, Reserve};
 use anchor_lang::prelude::*;
 use anchor_spl::{
     associated_token::AssociatedToken,
@@ -7,7 +7,7 @@ use anchor_spl::{
 };
 
 #[derive(Accounts)]
-#[instruction(benchmark_id: u8, start_offset_months: u8, tenor_months: u8)]
+#[instruction(params: CreateMarketParams)]
 pub struct CreateMarket<'info> {
     #[account(mut)]
     pub operator: Signer<'info>,
@@ -26,7 +26,7 @@ pub struct CreateMarket<'info> {
         init,
         payer = operator,
         space = Market::DISCRIMINATOR.len() + Market::INIT_SPACE,
-        seeds = [b"market".as_ref(), &benchmark_id.to_le_bytes() , settlement_mint.key().as_ref(), &start_offset_months.to_le_bytes(), &tenor_months.to_le_bytes()],
+        seeds = [b"market".as_ref(), &params.benchmark_id.to_le_bytes() , settlement_mint.key().as_ref(), &params.start_offset_months.to_le_bytes(), &params.tenor_months.to_le_bytes()],
         bump
     )]
     pub market: Account<'info, Market>,
@@ -54,23 +54,8 @@ pub struct CreateMarket<'info> {
 impl<'info> CreateMarket<'info> {
     pub fn create_market(
         &mut self,
-        benchmark_id: u8,
-        start_offset_months: u8,
-        tenor_months: u8,
+        params: CreateMarketParams,
         program_id: Pubkey,
-        keeper: Pubkey,
-        day_count_basis: u16,
-        business_day_convention: u8,
-        initial_margin_bps: u16,
-        operator_commit_bps: u16,
-        min_notional: u64,
-        max_notional: u64,
-        open_interest_cap: u64,
-        quote_validity_secs: u32,
-        fixing_grace_days: u16,
-        early_close_fee_bps: u16,
-        max_half_spread_bps: u16,
-        index_start_date: i64,
         bumps: CreateMarketBumps,
     ) -> Result<()> {
         let operator_info = self.operator_pda.to_account_info();
@@ -89,35 +74,39 @@ impl<'info> CreateMarket<'info> {
 
         // skip market exist check as we are supporting only a single market
         require!(
-            initial_margin_bps > 0 && operator_commit_bps > 0,
+            params.initial_margin_bps > 0 && params.operator_commit_bps > 0,
             ErrorCode::InvalidParams
         );
-        require!(max_notional > min_notional, ErrorCode::InvalidParams);
+        require!(
+            params.max_notional > params.min_notional,
+            ErrorCode::InvalidParams
+        );
 
         self.market.set_inner(Market {
             operator: self.operator.key(),
-            keeper,
-            benchmark_id,
+            keeper: params.keeper,
+            benchmark_id: params.benchmark_id,
             settlement_mint: self.settlement_mint.key(),
-            start_offset_months,
-            tenor_months,
-            day_count_basis,
-            business_day_convention,
-            initial_margin_bps,
-            operator_commit_bps,
-            min_notional,
-            max_notional,
-            open_interest_cap,
+            start_offset_months: params.start_offset_months,
+            tenor_months: params.tenor_months,
+            day_count_basis: params.day_count_basis,
+            business_day_convention: params.business_day_convention,
+            initial_margin_bps: params.initial_margin_bps,
+            operator_commit_bps: params.operator_commit_bps,
+            min_notional: params.min_notional,
+            max_notional: params.max_notional,
+            open_interest_cap: params.open_interest_cap,
             open_interest: 0,
-            quote_validity_secs,
-            fixing_grace_days,
-            early_close_fee_bps,
-            max_half_spread_bps,
+            quote_validity_secs: params.quote_validity_secs,
+            fixing_grace_days: params.fixing_grace_days,
+            early_close_fee_bps: params.early_close_fee_bps,
+            max_half_spread_bps: params.max_half_spread_bps,
             status: MarketStatus::Active,
             position_count: 0,
-            index_start_date,
+            index_start_date: params.index_start_date,
             bump: bumps.market,
         });
+
         self.reserve.set_inner(Reserve {
             market: self.market.key(),
             vault: self.reserve_vault.key(),

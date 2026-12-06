@@ -20,10 +20,12 @@
 
 #![cfg_attr(not(test), no_std)]
 
+mod dates;
 mod error;
 mod pricing;
 mod rounding;
 
+pub use dates::*;
 pub use error::FraMathError;
 pub use pricing::*;
 pub use rounding::*;

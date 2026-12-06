@@ -22,11 +22,14 @@
 
 mod dates;
 mod error;
+mod index;
 mod pricing;
 mod rounding;
+mod wide;
 
 pub use dates::*;
 pub use error::FraMathError;
+pub use index::*;
 pub use pricing::*;
 pub use rounding::*;
 

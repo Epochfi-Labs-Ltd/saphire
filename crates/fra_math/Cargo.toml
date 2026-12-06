@@ -7,3 +7,5 @@ license = "MIT"
 
 [dependencies]
 
+[dev-dependencies]
+proptest = "1.12.0"

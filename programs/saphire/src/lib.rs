@@ -58,4 +58,45 @@ pub mod saphire {
     pub fn deactivate_operator(ctx: Context<DeactivateOperator>) -> Result<()> {
         ctx.accounts.deactivate_operator()
     }
+
+    pub fn create_market(
+        ctx: Context<CreateMarket>,
+        benchmark_id: u8,
+        start_offset_months: u8,
+        tenor_months: u8,
+        keeper: Pubkey,
+        day_count_basis: u16,
+        business_day_convention: u8,
+        initial_margin_bps: u16,
+        operator_commit_bps: u16,
+        min_notional: u64,
+        max_notional: u64,
+        open_interest_cap: u64,
+        quote_validity_secs: u32,
+        fixing_grace_days: u16,
+        early_close_fee_bps: u16,
+        max_half_spread_bps: u16,
+        index_start_date: i64,
+    ) -> Result<()> {
+        ctx.accounts.create_market(
+            benchmark_id,
+            start_offset_months,
+            tenor_months,
+            *ctx.program_id,
+            keeper,
+            day_count_basis,
+            business_day_convention,
+            initial_margin_bps,
+            operator_commit_bps,
+            min_notional,
+            max_notional,
+            open_interest_cap,
+            quote_validity_secs,
+            fixing_grace_days,
+            early_close_fee_bps,
+            max_half_spread_bps,
+            index_start_date,
+            ctx.bumps,
+        )
+    }
 }

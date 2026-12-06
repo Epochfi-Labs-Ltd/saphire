@@ -22,4 +22,8 @@ pub enum ErrorCode {
     InvalidAdminKey,
     #[msg("Operator already deactivated")]
     OperatorAlreadyDeactivated,
+    #[msg("Operator inactive")]
+    OperatorInactive,
+    #[msg("Operator not registered")]
+    OperatorNotRegistered,
 }

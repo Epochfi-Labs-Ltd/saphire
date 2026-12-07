@@ -4,6 +4,7 @@ pub mod events;
 pub mod instructions;
 pub mod state;
 
+use crate::state::CreateMarketParams;
 use anchor_lang::prelude::*;
 
 pub use instructions::*;
@@ -57,5 +58,13 @@ pub mod saphire {
 
     pub fn deactivate_operator(ctx: Context<DeactivateOperator>) -> Result<()> {
         ctx.accounts.deactivate_operator()
+    }
+
+    pub fn create_market(
+        ctx: Context<CreateMarket>,
+        params: CreateMarketParams,
+    ) -> Result<()> {
+        ctx.accounts
+            .create_market(params, *ctx.program_id, ctx.bumps)
     }
 }

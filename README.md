@@ -53,6 +53,27 @@ One owning segment per account defines the layout; the ownership table in the im
 
 Units: amounts are USDC base units (u64); rates are u64 scaled 10⁴ per percent (4.0700% = 40700, 1 bp = 100); bps are u16; dates are Unix seconds; locks/commits/fees round up, PnL truncates toward zero — all in `fra_math`.
 
+## fra_math
+
+`crates/fra_math` is the one place pricing, dates, the rate index and rounding are computed. It is used by the program and is shared with offchain code. It has no Solana dependencies and no floats, and it uses a 256-bit intermediate for index maths. Use it like `constant_product_curve::ConstantProduct`, either through its types or through the free functions underneath them:
+
+```rust
+use fra_math::{Fra, Quote, RateIndex, Side, WeekendOnly};
+
+let quote = Quote { fixed_mid: 40_200, half_spread_bps: 5 };
+let fra = Fra::at_quote(quote, Side::PayFixed, notional, now, offset_months, tenor_months, &WeekendOnly)?;
+let amounts = fra.open_amounts(params)?;               // lock, commit, fee (rounded up)
+
+let mut index = RateIndex::init();                     // 1.0 = 10^18
+index.accrue(daily_rate, days_applied)?;               // one daily print
+let realised = index.rate_since(start_index, fra.days)?;
+let payout = fra.settlement(realised, locked_margin, committed_reserve)?; // capped, truncated
+```
+
+Run `cargo test -p fra_math` for its unit tests, the worked examples from the cards and the property tests. One thing to know: the window rate from the daily index includes compounding. A flat 4.30% over 89 days reads back as 4.3224%, so settling through the index pays 623,988,888 base units, not the 568,611,111 a simple rate would give.
+
+Calendars are passed in, not owned by the crate. `WeekendOnly` is the default; any type implementing `Calendar` (for example one with a government's holidays) can replace it. Date rolls search forward or back until they find a business day, so a calendar must always have one within an agreement's period. The crate does not check this: callers (the frontend, the keeper) must validate a calendar before using it.
+
 ## Order lifecycle
 
 There are three ways to open. A trader-initiated RFQ is negotiated off-chain and submitted in one transaction co-signed by the operator. An operator-initiated deal is posted on-chain as an Offer, and the trader accepts it in a second transaction. A program-priced open at the quote needs no RFQ. Once Open a deal is live and unamendable. Forward and Live are phases of one stored status, split by the clock at `period_start`.

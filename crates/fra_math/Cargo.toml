@@ -1,0 +1,11 @@
+[package]
+name = "fra_math"
+version = "0.1.0"
+description = "Pricing, date, rate-index and rounding maths for Saphire FRAs. No Solana dependencies, no floats."
+edition.workspace = true
+license = "MIT"
+
+[dependencies]
+
+[dev-dependencies]
+proptest = "1.12.0"

@@ -137,21 +137,18 @@ fn test_admit_trader_already_admitted_is_idempotent() {
         &setup.market,
         &eligibility,
     );
-    
-    assert!(
-        first_result.is_ok(),
-        "First admission should succeed"
-    );
-    
+
+    assert!(first_result.is_ok(), "First admission should succeed");
+
     let first_account: Trader = ctx.fetch(&eligibility);
-    
+
     assert!(first_account.is_allowed);
     assert_eq!(first_account.bump, expected_bump);
-    
+
     // Expire the current blockhash so the next transaction
     // gets a different blockhash and transaction signature.
     ctx.svm.expire_blockhash();
-    
+
     // Second admission.
     let second_result = send_admit_trader(
         &mut ctx,
@@ -162,14 +159,14 @@ fn test_admit_trader_already_admitted_is_idempotent() {
         &setup.market,
         &eligibility,
     );
-    
+
     assert!(
         second_result.is_ok(),
         "Re-admitting an already admitted trader should succeed"
     );
-    
+
     let second_account: Trader = ctx.fetch(&eligibility);
-    
+
     assert!(second_account.is_allowed);
     assert_eq!(second_account.bump, expected_bump);
 }

@@ -75,4 +75,11 @@ pub mod saphire {
     ) -> Result<()> {
         ctx.accounts.open_position(side, notional, ctx.bumps)
     }
+
+    pub fn open_position_signed(
+        ctx: Context<OpenPositionSigned>,
+        deal: DealTerms,
+    ) -> Result<()> {
+        ctx.accounts.open_position_signed(deal, ctx.bumps)
+    }
 }

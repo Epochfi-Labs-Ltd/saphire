@@ -26,4 +26,10 @@ pub enum ErrorCode {
     OperatorInactive,
     #[msg("Operator not registered")]
     OperatorNotRegistered,
+    #[msg("Not an Operator")]
+    NotOperator,
+    #[msg("Insufficient balance for funding")]
+    InsufficientBalanceForFunding,
+    #[msg("Insufficient withdrawable balance ")]
+    InsufficientWithdrawable,
 }

@@ -1,3 +1,4 @@
+pub mod admit_trader;
 pub mod create_market;
 pub mod deactivate_operator;
 pub mod deposit_withdraw;
@@ -8,6 +9,7 @@ pub mod register_operator;
 pub mod update_config;
 pub mod withdraw_reserve;
 
+pub use admit_trader::*;
 pub use create_market::*;
 pub use deactivate_operator::*;
 pub use deposit_withdraw::*;

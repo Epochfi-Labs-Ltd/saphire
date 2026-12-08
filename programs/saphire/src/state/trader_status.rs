@@ -4,5 +4,5 @@ use anchor_lang::prelude::*;
 #[derive(InitSpace)]
 pub struct Trader {
     pub is_allowed: bool,
-   pub bump: u8 
+    pub bump: u8,
 }

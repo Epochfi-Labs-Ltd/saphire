@@ -67,4 +67,11 @@ pub mod saphire {
         ctx.accounts
             .create_market(params, *ctx.program_id, ctx.bumps)
     }
+
+    pub fn fund_reserve(
+        ctx: Context<FundReserve>,
+        amount: u64,
+    ) -> Result<()> {
+        ctx.accounts.fund_reserve(amount)
+    }
 }

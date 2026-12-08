@@ -6,6 +6,7 @@ pub mod init_config;
 pub mod init_trader_margin;
 pub mod register_operator;
 pub mod update_config;
+pub mod withdraw_reserve;
 
 pub use create_market::*;
 pub use deactivate_operator::*;
@@ -15,3 +16,4 @@ pub use init_config::*;
 pub use init_trader_margin::*;
 pub use register_operator::*;
 pub use update_config::*;
+pub use withdraw_reserve::*;

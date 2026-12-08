@@ -74,4 +74,11 @@ pub mod saphire {
     ) -> Result<()> {
         ctx.accounts.fund_reserve(amount)
     }
+
+    pub fn withdraw_reserve(
+        ctx: Context<WithdrawReserve>,
+        amount: u64,
+    ) -> Result<()> {
+        ctx.accounts.withdraw_reserve(amount)
+    }
 }

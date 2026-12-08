@@ -30,4 +30,6 @@ pub enum ErrorCode {
     NotOperator,
     #[msg("Insufficient balance for funding")]
     InsufficientBalanceForFunding,
+    #[msg("Insufficient withdrawable balance ")]
+    InsufficientWithdrawable,
 }

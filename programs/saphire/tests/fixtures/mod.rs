@@ -2,18 +2,18 @@
 #![allow(dead_code)]
 
 pub mod accounts;
+pub mod admit_trader;
 pub mod margin;
 pub mod market;
 pub mod operator;
 pub mod reserve;
-pub mod admit_trader;
 
 pub use accounts::*;
+pub use admit_trader::*;
 pub use margin::*;
 pub use market::*;
 pub use operator::*;
 pub use reserve::*;
-pub use admit_trader::*;
 
 use {
     anchor_lang::{prelude::Pubkey, solana_program::instruction::Instruction, AccountDeserialize},

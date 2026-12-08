@@ -25,14 +25,11 @@ pub struct SuspendTrader<'info> {
         seeds = [b"eligible", market.key().as_ref(), trader.key().as_ref()],
         bump = eligibility.bump
     )]
-    pub eligibility: Account<'info, Trader>
+    pub eligibility: Account<'info, Trader>,
 }
 
 impl<'info> SuspendTrader<'info> {
-    pub fn suspend_trade(
-        &mut self
-    ) -> Result<()> {
-
+    pub fn suspend_trade(&mut self) -> Result<()> {
         require!(self.eligibility.is_allowed, ErrorCode::AlreadySuspended);
         let operator_info = self.operator_pda.to_account_info();
 

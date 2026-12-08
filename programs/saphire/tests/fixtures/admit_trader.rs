@@ -1,12 +1,7 @@
-
 use super::TestContext;
 
-use anchor_lang::{
-    solana_program::instruction::Instruction,
-    InstructionData,
-    ToAccountMetas,
-};
 use anchor_lang::prelude::Pubkey;
+use anchor_lang::{solana_program::instruction::Instruction, InstructionData, ToAccountMetas};
 
 /// Derives the eligibility PDA for a trader in a specific market.
 pub fn eligibility_pda(
@@ -14,14 +9,7 @@ pub fn eligibility_pda(
     market: &Pubkey,
     trader: &Pubkey,
 ) -> (Pubkey, u8) {
-    Pubkey::find_program_address(
-        &[
-            b"eligible",
-            market.as_ref(),
-            trader.as_ref(),
-        ],
-        program_id,
-    )
+    Pubkey::find_program_address(&[b"eligible", market.as_ref(), trader.as_ref()], program_id)
 }
 
 /// Builds the admit_trader instruction.

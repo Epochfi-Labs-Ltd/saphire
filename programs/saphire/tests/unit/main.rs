@@ -3,6 +3,7 @@
 #[path = "../fixtures/mod.rs"]
 mod fixtures;
 
+mod test_admit_trader;
 mod test_create_market;
 mod test_deposit_withdraw;
 mod test_fund_reserve;
@@ -11,4 +12,3 @@ mod test_init_trader_margin;
 mod test_operator_register_deactivate;
 mod test_update_config;
 mod test_withdraw_reserve;
-mod test_admit_trader;

@@ -6,9 +6,9 @@ pub mod fund_reserve;
 pub mod init_config;
 pub mod init_trader_margin;
 pub mod register_operator;
+pub mod suspend_trader;
 pub mod update_config;
 pub mod withdraw_reserve;
-pub mod suspend_trader;
 
 pub use admit_trader::*;
 pub use create_market::*;
@@ -18,6 +18,6 @@ pub use fund_reserve::*;
 pub use init_config::*;
 pub use init_trader_margin::*;
 pub use register_operator::*;
+pub use suspend_trader::*;
 pub use update_config::*;
 pub use withdraw_reserve::*;
-pub use suspend_trader::*;

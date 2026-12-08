@@ -18,7 +18,7 @@ pub struct AdmitTrader<'info> {
     pub settlement_mint: InterfaceAccount<'info, Mint>,
     #[account(
         seeds = [b"market".as_ref(), &market.benchmark_id.to_le_bytes() , settlement_mint.key().as_ref(), &market.start_offset_months.to_le_bytes(), &market.tenor_months.to_le_bytes()],
-        bump
+        bump = market.bump
     )]
     pub market: Account<'info, Market>,
     #[account(

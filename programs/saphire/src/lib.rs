@@ -82,4 +82,8 @@ pub mod saphire {
     ) -> Result<()> {
         ctx.accounts.open_position_signed(deal, ctx.bumps)
     }
+
+    pub fn close_position(ctx: Context<ClosePosition>) -> Result<()> {
+        ctx.accounts.close_position()
+    }
 }

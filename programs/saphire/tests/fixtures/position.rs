@@ -11,6 +11,7 @@ use {
         solana_program::instruction::Instruction,
         InstructionData, Space, ToAccountMetas,
     },
+    anchor_spl::token::ID as TOKEN_PROGRAM_ID,
     fra_math::{days_from_civil, derive_period, WeekendOnly, SECONDS_PER_DAY},
     litesvm::types::TransactionResult,
     litesvm_token::MintTo,
@@ -452,6 +453,55 @@ impl PositionWorld {
         let operator = self.operator.insecure_clone();
         self.send_instruction(instruction, &[&trader, &operator])
     }
+
+    pub fn close_position_accounts(
+        &self,
+        position: Pubkey,
+    ) -> saphire::accounts::ClosePosition {
+        saphire::accounts::ClosePosition {
+            trader: self.trader.pubkey(),
+            market: self.market,
+            quote: self.quote,
+            trader_margin: self.trader_margin,
+            margin_vault: self.margin_vault,
+            reserve: self.reserve,
+            reserve_vault: self.reserve_vault,
+            settlement_mint: self.mint,
+            position,
+            token_program: TOKEN_PROGRAM_ID,
+        }
+    }
+
+    #[allow(clippy::result_large_err)]
+    pub fn close_position(
+        &mut self,
+        position: Pubkey,
+    ) -> TransactionResult {
+        let instruction =
+            close_position_instruction(self.ctx.program_id, self.close_position_accounts(position));
+        let trader = self.trader.insecure_clone();
+        self.send_instruction(instruction, &[&trader])
+    }
+}
+
+pub fn close_position_instruction(
+    program_id: Pubkey,
+    accounts: saphire::accounts::ClosePosition,
+) -> Instruction {
+    Instruction::new_with_bytes(
+        program_id,
+        &saphire::instruction::ClosePosition {}.data(),
+        accounts.to_account_metas(None),
+    )
+}
+
+pub fn close_test_position(
+    world: &mut PositionWorld,
+    position: Pubkey,
+) {
+    world
+        .close_position(position)
+        .expect("close_position failed");
 }
 
 pub fn open_position_signed_instruction(

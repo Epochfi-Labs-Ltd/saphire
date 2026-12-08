@@ -1,7 +1,7 @@
 use crate::error::ErrorCode;
 use crate::events::PositionOpened;
 use crate::state::{
-    Config, Market, MarketStatus, Origin, Position, PositionStatus, Reserve, TraderMargin,
+    Config, Market, MarketStatus, Origin, Position, PositionStatus, Quote, Reserve, TraderMargin,
 };
 use anchor_lang::prelude::*;
 use fra_math::{Fra, FraMathError, OpenParams};
@@ -20,6 +20,28 @@ pub fn require_open_for_trading(
         ErrorCode::MarketHalted
     );
     Ok(())
+}
+
+pub fn require_fresh_quote(
+    quote: &Quote,
+    market: &Market,
+    now: i64,
+) -> Result<()> {
+    let age = now
+        .checked_sub(quote.published_at)
+        .ok_or(ErrorCode::MathOverflow)?;
+    require!(
+        quote.published_at > 0 && age <= i64::from(market.quote_validity_secs),
+        ErrorCode::QuoteStale
+    );
+    Ok(())
+}
+
+pub fn fra_quote(quote: &Quote) -> fra_math::Quote {
+    fra_math::Quote {
+        fixed_mid: quote.fixed_mid,
+        half_spread_bps: quote.half_spread_bps,
+    }
 }
 
 pub fn require_notional_in_bounds(

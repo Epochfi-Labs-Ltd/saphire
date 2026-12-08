@@ -1,6 +1,7 @@
 use crate::error::ErrorCode;
 use crate::instructions::position_common::{
-    math_error, require_notional_in_bounds, require_open_for_trading, OpenCore,
+    fra_quote, math_error, require_fresh_quote, require_notional_in_bounds,
+    require_open_for_trading, OpenCore,
 };
 use crate::state::{Config, Market, Origin, Position, Quote, Reserve, Side, TraderMargin};
 use anchor_lang::prelude::*;
@@ -82,13 +83,7 @@ impl<'info> OpenPosition<'info> {
         require_open_for_trading(&self.config, &self.market)?;
 
         let quote = &self.quote;
-        let age = now
-            .checked_sub(quote.published_at)
-            .ok_or(ErrorCode::MathOverflow)?;
-        require!(
-            quote.published_at > 0 && age <= i64::from(self.market.quote_validity_secs),
-            ErrorCode::QuoteStale
-        );
+        require_fresh_quote(quote, &self.market, now)?;
 
         require_notional_in_bounds(
             notional,
@@ -97,10 +92,7 @@ impl<'info> OpenPosition<'info> {
         )?;
 
         let fra = Fra::at_quote(
-            fra_math::Quote {
-                fixed_mid: quote.fixed_mid,
-                half_spread_bps: quote.half_spread_bps,
-            },
+            fra_quote(quote),
             side.into(),
             notional,
             now,

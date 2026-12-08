@@ -1,6 +1,6 @@
 use {
     crate::fixtures::{
-        fund_reserve_instruction, setup_test_reserve, token_balance, FundReserveInstructionArgs,
+        fund_reserve_instruction, setup_test_reserve, token_balance, ReserveInstructionArgs,
         TestContext,
     },
     saphire::state::Reserve,
@@ -84,7 +84,7 @@ fn test_fund_reserve_missing_operator_signature_fails() {
     let mut ctx = TestContext::new();
     let setup = setup_test_reserve(&mut ctx, 5_000_000_000);
 
-    let mut ix = fund_reserve_instruction(FundReserveInstructionArgs {
+    let mut ix = fund_reserve_instruction(ReserveInstructionArgs {
         program_id: ctx.program_id,
         operator: setup.operator.pubkey(),
         operator_pda: setup.operator_pda,
@@ -123,7 +123,7 @@ fn test_fund_reserve_wrong_mint_fails() {
     // A different mint must fail the EXPECTED_MINT address constraint.
     let wrong_mint = crate::fixtures::create_test_mint(&mut ctx);
 
-    let ix = fund_reserve_instruction(FundReserveInstructionArgs {
+    let ix = fund_reserve_instruction(ReserveInstructionArgs {
         program_id: ctx.program_id,
         operator: setup.operator.pubkey(),
         operator_pda: setup.operator_pda,

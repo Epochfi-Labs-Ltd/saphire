@@ -1,3 +1,4 @@
+use saphire::state::Reserve;
 use {
     super::{
         create_config, create_market_instruction, fund_token_account, market_addresses,
@@ -6,7 +7,7 @@ use {
     anchor_lang::{
         prelude::Pubkey,
         solana_program::{program_option::COption, program_pack::Pack},
-        InstructionData, ToAccountMetas,
+        AccountSerialize, InstructionData, ToAccountMetas,
     },
     anchor_spl::token::ID as TOKEN_PROGRAM_ID,
     litesvm_token::spl_token::state::Mint as SplMint,
@@ -60,7 +61,7 @@ pub struct ReserveSetup {
     pub config: Pubkey,
 }
 
-pub struct FundReserveInstructionArgs {
+pub struct ReserveInstructionArgs {
     pub program_id: Pubkey,
     pub operator: Pubkey,
     pub operator_pda: Pubkey,
@@ -73,7 +74,7 @@ pub struct FundReserveInstructionArgs {
 }
 
 pub fn fund_reserve_instruction(
-    params: FundReserveInstructionArgs
+    params: ReserveInstructionArgs
 ) -> anchor_lang::solana_program::instruction::Instruction {
     anchor_lang::solana_program::instruction::Instruction::new_with_bytes(
         params.program_id,
@@ -165,7 +166,7 @@ pub fn send_fund_reserve(
     setup: &ReserveSetup,
     amount: u64,
 ) -> litesvm::types::TransactionResult {
-    let ix = fund_reserve_instruction(FundReserveInstructionArgs {
+    let ix = fund_reserve_instruction(ReserveInstructionArgs {
         program_id: ctx.program_id,
         operator: setup.operator.pubkey(),
         operator_pda: setup.operator_pda,
@@ -178,4 +179,75 @@ pub fn send_fund_reserve(
     });
 
     ctx.send(&[ix], &[&setup.operator])
+}
+
+pub fn withdraw_reserve_instruction(
+    params: ReserveInstructionArgs
+) -> anchor_lang::solana_program::instruction::Instruction {
+    anchor_lang::solana_program::instruction::Instruction::new_with_bytes(
+        params.program_id,
+        &saphire::instruction::WithdrawReserve {
+            amount: params.amount,
+        }
+        .data(),
+        saphire::accounts::WithdrawReserve {
+            operator: params.operator,
+            operator_pda: params.operator_pda,
+            market: params.market,
+            reserve: params.reserve,
+            settlement_mint: params.settlement_mint,
+            reserve_vault: params.reserve_vault,
+            operator_ata: params.operator_ata,
+            token_program: TOKEN_PROGRAM_ID,
+        }
+        .to_account_metas(None),
+    )
+}
+
+/// Sends withdraw_reserve signed by the registered operator.
+pub fn send_withdraw_reserve(
+    ctx: &mut TestContext,
+    setup: &ReserveSetup,
+    amount: u64,
+) -> litesvm::types::TransactionResult {
+    let ix = withdraw_reserve_instruction(ReserveInstructionArgs {
+        program_id: ctx.program_id,
+        operator: setup.operator.pubkey(),
+        operator_pda: setup.operator_pda,
+        market: setup.market,
+        reserve: setup.reserve,
+        settlement_mint: setup.mint,
+        reserve_vault: setup.reserve_vault,
+        operator_ata: setup.operator_ata,
+        amount,
+    });
+
+    ctx.send(&[ix], &[&setup.operator])
+}
+
+/// Modifies the committed amount in the Reserve account for testing.
+/// This is a fixture-only state manipulation, not a program instruction.
+pub fn set_reserve_committed(
+    ctx: &mut TestContext,
+    reserve_address: &Pubkey,
+    committed: u64,
+) {
+    let mut reserve: Reserve = ctx.fetch(reserve_address);
+    reserve.committed = committed;
+
+    let mut data = Vec::new();
+    reserve
+        .try_serialize(&mut data)
+        .expect("failed to serialize Reserve");
+
+    let mut account = ctx
+        .svm
+        .get_account(reserve_address)
+        .expect("Reserve account not found");
+
+    account.data = data;
+
+    ctx.svm
+        .set_account(*reserve_address, account)
+        .expect("failed to update Reserve account");
 }

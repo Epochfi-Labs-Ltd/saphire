@@ -5,6 +5,7 @@ mod fixtures;
 
 mod test_create_market;
 mod test_deposit_withdraw;
+mod test_fund_reserve;
 mod test_init_config;
 mod test_init_trader_margin;
 mod test_operator_register_deactivate;

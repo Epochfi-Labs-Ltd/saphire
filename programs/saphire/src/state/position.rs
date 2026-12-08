@@ -52,3 +52,12 @@ pub struct Position {
     pub settled_at: i64,
     pub bump: u8,
 }
+
+impl From<fra_math::Side> for Side {
+    fn from(side: fra_math::Side) -> Self {
+        match side {
+            fra_math::Side::PayFixed => Side::PayFixed,
+            fra_math::Side::ReceiveFixed => Side::ReceiveFixed,
+        }
+    }
+}

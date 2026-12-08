@@ -8,11 +8,13 @@ use {
     },
     anchor_lang::{
         prelude::{Clock, Pubkey},
-        Space,
+        solana_program::instruction::Instruction,
+        InstructionData, Space, ToAccountMetas,
     },
     fra_math::{days_from_civil, SECONDS_PER_DAY},
+    litesvm::types::TransactionResult,
     litesvm_token::MintTo,
-    saphire::state::{Config, Market, MarketStatus, Quote, Reserve, TraderMargin},
+    saphire::state::{Config, Market, MarketStatus, Quote, Reserve, Side, TraderMargin},
     solana_keypair::Keypair,
     solana_signer::Signer,
 };
@@ -314,13 +316,15 @@ impl PositionWorld {
         &self,
         nonce: u64,
     ) -> Pubkey {
-        position_address(
-            &self.ctx.program_id,
-            &self.market,
-            &self.trader.pubkey(),
-            nonce,
-        )
-        .0
+        self.position_address_for(&self.trader.pubkey(), nonce)
+    }
+
+    pub fn position_address_for(
+        &self,
+        trader: &Pubkey,
+        nonce: u64,
+    ) -> Pubkey {
+        position_address(&self.ctx.program_id, &self.market, trader, nonce).0
     }
 
     pub fn snapshot(&self) -> Snapshot {
@@ -346,4 +350,67 @@ impl PositionWorld {
         assert_eq!(snapshot.margin_balance, snapshot.margin_vault);
         assert_eq!(snapshot.reserve_balance, snapshot.reserve_vault);
     }
+
+    pub fn open_position_accounts(&self) -> saphire::accounts::OpenPosition {
+        let market: Market = self.ctx.fetch(&self.market);
+        saphire::accounts::OpenPosition {
+            trader: self.trader.pubkey(),
+            config: self.config,
+            market: self.market,
+            quote: self.quote,
+            trader_margin: self.trader_margin,
+            reserve: self.reserve,
+            position: self.position_address(market.position_count),
+            system_program: anchor_lang::system_program::ID,
+        }
+    }
+
+    #[allow(clippy::result_large_err)]
+    pub fn send_open_position(
+        &mut self,
+        signer: &Keypair,
+        accounts: saphire::accounts::OpenPosition,
+        side: Side,
+        notional: u64,
+    ) -> TransactionResult {
+        let instruction = open_position_instruction(self.ctx.program_id, accounts, side, notional);
+        self.ctx.svm.expire_blockhash();
+        self.ctx.send(&[instruction], &[signer])
+    }
+
+    #[allow(clippy::result_large_err)]
+    pub fn open_position(
+        &mut self,
+        side: Side,
+        notional: u64,
+    ) -> TransactionResult {
+        let accounts = self.open_position_accounts();
+        let trader = self.trader.insecure_clone();
+        self.send_open_position(&trader, accounts, side, notional)
+    }
+}
+
+pub fn open_position_instruction(
+    program_id: Pubkey,
+    accounts: saphire::accounts::OpenPosition,
+    side: Side,
+    notional: u64,
+) -> Instruction {
+    Instruction::new_with_bytes(
+        program_id,
+        &saphire::instruction::OpenPosition { side, notional }.data(),
+        accounts.to_account_metas(None),
+    )
+}
+
+pub fn open_test_position(
+    world: &mut PositionWorld,
+    side: Side,
+    notional: u64,
+) -> Pubkey {
+    let position = world.open_position_accounts().position;
+    world
+        .open_position(side, notional)
+        .expect("open_position failed");
+    position
 }

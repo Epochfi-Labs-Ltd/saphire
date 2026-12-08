@@ -4,7 +4,7 @@ pub mod events;
 pub mod instructions;
 pub mod state;
 
-use crate::state::CreateMarketParams;
+use crate::state::{CreateMarketParams, Side};
 use anchor_lang::prelude::*;
 
 pub use instructions::*;
@@ -66,5 +66,13 @@ pub mod saphire {
     ) -> Result<()> {
         ctx.accounts
             .create_market(params, *ctx.program_id, ctx.bumps)
+    }
+
+    pub fn open_position(
+        ctx: Context<OpenPosition>,
+        side: Side,
+        notional: u64,
+    ) -> Result<()> {
+        ctx.accounts.open_position(side, notional, ctx.bumps)
     }
 }

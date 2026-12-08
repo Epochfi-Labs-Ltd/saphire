@@ -7,6 +7,7 @@ mod test_create_market;
 mod test_deposit_withdraw;
 mod test_init_config;
 mod test_init_trader_margin;
+mod test_open_position;
 mod test_operator_register_deactivate;
 mod test_position_world;
 mod test_update_config;

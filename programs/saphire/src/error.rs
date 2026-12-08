@@ -26,6 +26,12 @@ pub enum ErrorCode {
     OperatorInactive,
     #[msg("Operator not registered")]
     OperatorNotRegistered,
+    #[msg("Not an Operator")]
+    NotOperator,
+    #[msg("Insufficient balance for funding")]
+    InsufficientBalanceForFunding,
+    #[msg("Insufficient withdrawable balance ")]
+    InsufficientWithdrawable,
     #[msg("Program is paused")]
     ProgramPaused,
     #[msg("Market is not active")]
@@ -38,8 +44,6 @@ pub enum ErrorCode {
     OpenInterestCap,
     #[msg("Reserve free balance cannot cover the operator commit")]
     InsufficientReserve,
-    #[msg("Signer is not the market operator")]
-    NotOperator,
     #[msg("Deal has expired")]
     OfferExpired,
     #[msg("Deal period has already started")]

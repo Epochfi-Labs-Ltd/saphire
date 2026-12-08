@@ -86,4 +86,18 @@ pub mod saphire {
     pub fn close_position(ctx: Context<ClosePosition>) -> Result<()> {
         ctx.accounts.close_position()
     }
+
+    pub fn fund_reserve(
+        ctx: Context<FundReserve>,
+        amount: u64,
+    ) -> Result<()> {
+        ctx.accounts.fund_reserve(amount)
+    }
+
+    pub fn withdraw_reserve(
+        ctx: Context<WithdrawReserve>,
+        amount: u64,
+    ) -> Result<()> {
+        ctx.accounts.withdraw_reserve(amount)
+    }
 }

@@ -6,12 +6,14 @@ pub mod margin;
 pub mod market;
 pub mod operator;
 pub mod position;
+pub mod reserve;
 
 pub use accounts::*;
 pub use margin::*;
 pub use market::*;
 pub use operator::*;
 pub use position::*;
+pub use reserve::*;
 
 use {
     anchor_lang::{prelude::Pubkey, solana_program::instruction::Instruction, AccountDeserialize},

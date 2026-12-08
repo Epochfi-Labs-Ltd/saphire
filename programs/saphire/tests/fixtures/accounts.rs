@@ -3,7 +3,7 @@
 
 use {
     super::TestContext,
-    anchor_lang::{prelude::Pubkey, AccountSerialize},
+    anchor_lang::{prelude::Pubkey, AccountDeserialize, AccountSerialize},
     solana_account::Account,
 };
 
@@ -34,4 +34,28 @@ pub fn install_anchor_account<T: AccountSerialize>(
     ctx.svm
         .set_account(address, account)
         .expect("failed to install fixture account");
+}
+
+pub fn update_anchor_account<T: AccountSerialize + AccountDeserialize>(
+    ctx: &mut TestContext,
+    address: Pubkey,
+    update: impl FnOnce(&mut T),
+) {
+    let mut account = ctx
+        .svm
+        .get_account(&address)
+        .unwrap_or_else(|| panic!("account {address} not found"));
+    let mut value = T::try_deserialize(&mut account.data.as_slice())
+        .unwrap_or_else(|e| panic!("failed to deserialize account {address}: {e}"));
+    update(&mut value);
+    let space = account.data.len();
+    let mut data = Vec::with_capacity(space);
+    value
+        .try_serialize(&mut data)
+        .expect("failed to serialize fixture account");
+    data.resize(space, 0);
+    account.data = data;
+    ctx.svm
+        .set_account(address, account)
+        .expect("failed to update fixture account");
 }

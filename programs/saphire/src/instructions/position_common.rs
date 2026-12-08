@@ -1,0 +1,157 @@
+use crate::error::ErrorCode;
+use crate::events::PositionOpened;
+use crate::state::{
+    Config, Market, MarketStatus, Origin, Position, PositionStatus, Quote, Reserve, TraderMargin,
+};
+use anchor_lang::prelude::*;
+use fra_math::{Fra, FraMathError, OpenParams};
+
+pub fn math_error(_: FraMathError) -> Error {
+    ErrorCode::MathOverflow.into()
+}
+
+pub fn require_open_for_trading(
+    config: &Config,
+    market: &Market,
+) -> Result<()> {
+    require!(!config.paused, ErrorCode::ProgramPaused);
+    require!(
+        market.status == MarketStatus::Active,
+        ErrorCode::MarketHalted
+    );
+    Ok(())
+}
+
+pub fn require_fresh_quote(
+    quote: &Quote,
+    market: &Market,
+    now: i64,
+) -> Result<()> {
+    let age = now
+        .checked_sub(quote.published_at)
+        .ok_or(ErrorCode::MathOverflow)?;
+    require!(
+        quote.published_at > 0 && age <= i64::from(market.quote_validity_secs),
+        ErrorCode::QuoteStale
+    );
+    Ok(())
+}
+
+pub fn fra_quote(quote: &Quote) -> fra_math::Quote {
+    fra_math::Quote {
+        fixed_mid: quote.fixed_mid,
+        half_spread_bps: quote.half_spread_bps,
+    }
+}
+
+pub fn require_notional_in_bounds(
+    notional: u64,
+    min_notional: u64,
+    max_notional: u64,
+) -> Result<()> {
+    require!(
+        (min_notional..=max_notional).contains(&notional),
+        ErrorCode::NotionalOutOfBounds
+    );
+    Ok(())
+}
+
+pub struct OpenCore<'a, 'info> {
+    pub market: &'a mut Account<'info, Market>,
+    pub reserve: &'a mut Account<'info, Reserve>,
+    pub trader_margin: &'a mut Account<'info, TraderMargin>,
+    pub position: &'a mut Account<'info, Position>,
+}
+
+impl OpenCore<'_, '_> {
+    pub fn open(
+        self,
+        fra: Fra,
+        origin: Origin,
+        now: i64,
+        bump: u8,
+    ) -> Result<()> {
+        let open_interest = self
+            .market
+            .open_interest
+            .checked_add(fra.notional)
+            .ok_or(ErrorCode::MathOverflow)?;
+        require!(
+            open_interest <= self.market.open_interest_cap,
+            ErrorCode::OpenInterestCap
+        );
+
+        let amounts = fra
+            .open_amounts(OpenParams {
+                initial_margin_bps: self.market.initial_margin_bps,
+                operator_commit_bps: self.market.operator_commit_bps,
+                protocol_fee_bps: 0,
+            })
+            .map_err(math_error)?;
+        require!(
+            self.trader_margin.free() >= amounts.lock,
+            ErrorCode::InsufficientFreeMargin
+        );
+        let reserve_free = self
+            .reserve
+            .balance
+            .checked_sub(self.reserve.committed)
+            .ok_or(ErrorCode::MathOverflow)?;
+        require!(
+            reserve_free >= amounts.commit,
+            ErrorCode::InsufficientReserve
+        );
+
+        // TODO(#52): charge the protocol fee from margin_vault to fee_vault.
+        self.trader_margin.locked += amounts.lock;
+        self.trader_margin.open_positions = self
+            .trader_margin
+            .open_positions
+            .checked_add(1)
+            .ok_or(ErrorCode::MathOverflow)?;
+        self.reserve.committed += amounts.commit;
+
+        let nonce = self.market.position_count;
+        self.market.position_count = nonce.checked_add(1).ok_or(ErrorCode::MathOverflow)?;
+        self.market.open_interest = open_interest;
+
+        let market = self.market.key();
+        let trader = self.trader_margin.trader;
+        self.position.set_inner(Position {
+            market,
+            trader,
+            nonce,
+            side: fra.side.into(),
+            notional: fra.notional,
+            fixed_rate: fra.fixed_rate,
+            trade_date: now,
+            period_start: fra.period_start,
+            period_end: fra.period_end,
+            day_count_days: fra.days,
+            locked_margin: amounts.lock,
+            committed_reserve: amounts.commit,
+            fee_paid: 0,
+            origin,
+            status: PositionStatus::Open,
+            settled_amount: 0,
+            settled_at: 0,
+            bump,
+        });
+
+        emit!(PositionOpened {
+            market,
+            trader,
+            position: self.position.key(),
+            nonce,
+            side: fra.side.into(),
+            notional: fra.notional,
+            fixed_rate: fra.fixed_rate,
+            period_start: fra.period_start,
+            period_end: fra.period_end,
+            locked_margin: amounts.lock,
+            committed_reserve: amounts.commit,
+            origin,
+        });
+        Ok(())
+    }
+}

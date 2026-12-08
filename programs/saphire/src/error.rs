@@ -34,4 +34,26 @@ pub enum ErrorCode {
     InsufficientWithdrawable,
     #[msg("Already suspended")]
     AlreadySuspended,
+    #[msg("Program is paused")]
+    ProgramPaused,
+    #[msg("Market is not active")]
+    MarketHalted,
+    #[msg("Quote is unpublished or older than the market's validity window")]
+    QuoteStale,
+    #[msg("Notional is outside the market or quote bounds")]
+    NotionalOutOfBounds,
+    #[msg("Open interest would exceed the market cap")]
+    OpenInterestCap,
+    #[msg("Reserve free balance cannot cover the operator commit")]
+    InsufficientReserve,
+    #[msg("Deal has expired")]
+    OfferExpired,
+    #[msg("Deal period has already started")]
+    PeriodStarted,
+    #[msg("Deal period does not match the market's offset and tenor")]
+    BadPeriod,
+    #[msg("Position is not open")]
+    NotOpen,
+    #[msg("Period has ended: settle instead of closing")]
+    UseSettle,
 }

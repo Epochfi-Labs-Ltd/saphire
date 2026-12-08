@@ -11,3 +11,4 @@ mod test_init_trader_margin;
 mod test_operator_register_deactivate;
 mod test_update_config;
 mod test_withdraw_reserve;
+mod test_admit_trader;

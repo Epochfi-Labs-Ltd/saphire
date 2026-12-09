@@ -66,4 +66,6 @@ pub enum ErrorCode {
     ProgramAlreadyPaused,
     #[msg("Unauthorized admin")]
     UnauthorizedAdmin,
+    #[msg("Program is activate")]
+    ProgramIsActivate,
 }

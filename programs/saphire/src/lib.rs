@@ -116,4 +116,8 @@ pub mod saphire {
     pub fn pause_program(ctx: Context<PauseProgram>) -> Result<()> {
         ctx.accounts.pause_program()
     }
+
+    pub fn resume_program(ctx: Context<ResumeProgram>) -> Result<()> {
+        ctx.accounts.resume_program()
+    }
 }

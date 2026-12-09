@@ -1,3 +1,4 @@
+pub mod admit_trader;
 pub mod close_position;
 pub mod create_market;
 pub mod deactivate_operator;
@@ -9,9 +10,11 @@ pub mod open_position;
 pub mod open_position_signed;
 pub mod position_common;
 pub mod register_operator;
+pub mod suspend_trader;
 pub mod update_config;
 pub mod withdraw_reserve;
 
+pub use admit_trader::*;
 pub use close_position::*;
 pub use create_market::*;
 pub use deactivate_operator::*;
@@ -22,5 +25,6 @@ pub use init_trader_margin::*;
 pub use open_position::*;
 pub use open_position_signed::*;
 pub use register_operator::*;
+pub use suspend_trader::*;
 pub use update_config::*;
 pub use withdraw_reserve::*;

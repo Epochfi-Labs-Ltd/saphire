@@ -32,6 +32,8 @@ pub enum ErrorCode {
     InsufficientBalanceForFunding,
     #[msg("Insufficient withdrawable balance ")]
     InsufficientWithdrawable,
+    #[msg("Already suspended")]
+    AlreadySuspended,
     #[msg("Program is paused")]
     ProgramPaused,
     #[msg("Market is not active")]

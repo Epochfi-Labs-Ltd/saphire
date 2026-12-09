@@ -22,7 +22,7 @@ custom-heap = []
 custom-panic = []
 
 [dependencies]
-anchor-lang = "1.2.2"
+anchor-lang = { version = "1.2.2", features = ["init-if-needed"] }
 anchor-spl = { version = "1.2.2", features = ["token"] }
 borsh = "1.8.1"
 fra_math = { path = "../../crates/fra_math" }

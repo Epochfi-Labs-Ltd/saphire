@@ -100,4 +100,8 @@ pub mod saphire {
     ) -> Result<()> {
         ctx.accounts.withdraw_reserve(amount)
     }
+
+    pub fn admit_trader(ctx: Context<AdmitTrader>) -> Result<()> {
+        ctx.accounts.admit_trade(ctx.bumps)
+    }
 }

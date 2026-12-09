@@ -56,4 +56,14 @@ pub enum ErrorCode {
     NotOpen,
     #[msg("Period has ended: settle instead of closing")]
     UseSettle,
+    #[msg("Invalid market for quote")]
+    InvalidMarketForQuote,
+    #[msg("Spread too high")]
+    SpreadTooHigh,
+    #[msg("Rate out of range")]
+    RateOutOfRange,
+    #[msg("Market not active")]
+    MarketNotActive,
+    #[msg("Invalid notional")]
+    InvalidNotional,
 }

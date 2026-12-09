@@ -112,4 +112,8 @@ pub mod saphire {
     pub fn resume_market(ctx: Context<ResumeMarket>) -> Result<()> {
         ctx.accounts.resume_market()
     }
+
+    pub fn pause_program(ctx: Context<PauseProgram>) -> Result<()> {
+        ctx.accounts.pause_program()
+    }
 }

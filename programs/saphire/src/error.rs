@@ -62,4 +62,8 @@ pub enum ErrorCode {
     MarketNotHalted,
     #[msg("Market already closed")]
     MarketClosed,
+    #[msg("Program already paused")]
+    ProgramAlreadyPaused,
+    #[msg("Unauthorized admin")]
+    UnauthorizedAdmin,
 }

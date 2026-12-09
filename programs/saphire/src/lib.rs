@@ -104,4 +104,8 @@ pub mod saphire {
     pub fn admit_trader(ctx: Context<AdmitTrader>) -> Result<()> {
         ctx.accounts.admit_trade(ctx.bumps)
     }
+
+    pub fn halt_market(ctx: Context<HaltMarket>) -> Result<()> {
+        ctx.accounts.halt_market()
+    }
 }

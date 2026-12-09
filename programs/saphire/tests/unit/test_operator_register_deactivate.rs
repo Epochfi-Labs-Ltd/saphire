@@ -1,5 +1,5 @@
 use crate::fixtures::{
-    assert_error, create_config, deactivate_operator_instruction, operator_pda,
+    create_config, deactivate_operator_instruction, operator::assert_error, operator_pda,
     register_operator_instruction, TestContext,
 };
 use anchor_lang::prelude::*;

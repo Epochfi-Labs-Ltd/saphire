@@ -108,4 +108,8 @@ pub mod saphire {
     pub fn halt_market(ctx: Context<HaltMarket>) -> Result<()> {
         ctx.accounts.halt_market()
     }
+
+    pub fn resume_market(ctx: Context<ResumeMarket>) -> Result<()> {
+        ctx.accounts.resume_market()
+    }
 }

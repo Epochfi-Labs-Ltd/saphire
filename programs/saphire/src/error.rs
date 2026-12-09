@@ -58,4 +58,8 @@ pub enum ErrorCode {
     UseSettle,
     #[msg("Market not active")]
     MarketNotActive,
+    #[msg("Market not halted")]
+    MarketNotHalted,
+    #[msg("Market already closed")]
+    MarketClosed,
 }

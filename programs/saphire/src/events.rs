@@ -44,6 +44,16 @@ pub struct PositionClosed {
 }
 
 #[event]
+pub struct PositionSettled {
+    pub market: Pubkey,
+    pub trader: Pubkey,
+    pub position: Pubkey,
+    pub fixing_rate: u64,
+    pub settled_amount: i64,
+    pub settled_at: i64,
+}
+
+#[event]
 pub struct PositionUnwound {
     pub market: Pubkey,
     pub trader: Pubkey,

@@ -113,5 +113,19 @@ pub mod saphire {
     ) -> Result<()> {
         ctx.accounts
             .publish_quote(fixed_mid, half_spread_bps, max_notional_at_quote, ctx.bumps)
+    pub fn halt_market(ctx: Context<HaltMarket>) -> Result<()> {
+        ctx.accounts.halt_market()
+    }
+
+    pub fn resume_market(ctx: Context<ResumeMarket>) -> Result<()> {
+        ctx.accounts.resume_market()
+    }
+
+    pub fn pause_program(ctx: Context<PauseProgram>) -> Result<()> {
+        ctx.accounts.pause_program()
+    }
+
+    pub fn resume_program(ctx: Context<ResumeProgram>) -> Result<()> {
+        ctx.accounts.resume_program()
     }
 }

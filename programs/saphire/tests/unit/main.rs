@@ -10,6 +10,7 @@ mod test_deposit_withdraw;
 mod test_fund_reserve;
 mod test_init_config;
 mod test_init_trader_margin;
+mod test_market_program_lifecycle;
 mod test_open_position;
 mod test_open_position_signed;
 mod test_operator_register_deactivate;

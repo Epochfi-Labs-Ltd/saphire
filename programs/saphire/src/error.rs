@@ -78,4 +78,10 @@ pub enum ErrorCode {
     RateOutOfRange,
     #[msg("Period not ended")]
     PeriodNotEnded,
+    #[msg("Fixing grace period has not elapsed")]
+    GraceNotElapsed,
+    #[msg("A fixing exists for this period: settle instead of unwinding")]
+    FixingExists,
+    #[msg("Fixing account is not the PDA for this position's period")]
+    BadFixingAddress,
 }

@@ -1,10 +1,11 @@
 use {
     super::{
-        create_config, create_test_market, create_test_mint, fund_token_account,
-        init_test_trader_margin, install_anchor_account, market_addresses, new_funded_trader,
-        operator_pda, register_operator_instruction, token_balance, trader_margin_addresses,
-        update_anchor_account, CreateMarketParams, DepositWithdrawAccounts, MarginTransfer,
-        TestContext,
+        create_config, create_test_market, create_test_mint,
+        fixing::{fixing_addresses, publish_fixing_instruction, FixingArgs},
+        fund_token_account, init_test_trader_margin, install_anchor_account, market_addresses,
+        new_funded_trader, operator_pda, register_operator_instruction, token_balance,
+        trader_margin_addresses, update_anchor_account, CreateMarketParams,
+        DepositWithdrawAccounts, MarginTransfer, TestContext,
     },
     anchor_lang::{
         prelude::{Clock, Pubkey},
@@ -15,7 +16,7 @@ use {
     fra_math::{days_from_civil, derive_period, WeekendOnly, SECONDS_PER_DAY},
     litesvm::types::TransactionResult,
     litesvm_token::MintTo,
-    saphire::state::{Config, Market, MarketStatus, Quote, Reserve, Side, TraderMargin},
+    saphire::state::{Config, Market, MarketStatus, Position, Quote, Reserve, Side, TraderMargin},
     saphire::DealTerms,
     solana_keypair::Keypair,
     solana_signer::Signer,
@@ -482,6 +483,99 @@ impl PositionWorld {
         let trader = self.trader.insecure_clone();
         self.send_instruction(instruction, &[&trader])
     }
+
+    pub fn fixing_address(
+        &self,
+        position: Pubkey,
+    ) -> Pubkey {
+        let position: Position = self.ctx.fetch(&position);
+        fixing_addresses(
+            &self.ctx.program_id,
+            &self.market,
+            position.period_start,
+            position.period_end,
+        )
+        .0
+    }
+
+    pub fn grace_end(
+        &self,
+        position: Pubkey,
+    ) -> i64 {
+        let position: Position = self.ctx.fetch(&position);
+        let market: Market = self.ctx.fetch(&self.market);
+        position.period_end + i64::from(market.fixing_grace_days) * SECONDS_PER_DAY
+    }
+
+    #[allow(clippy::result_large_err)]
+    pub fn publish_fixing(
+        &mut self,
+        position: Pubkey,
+        rate: u64,
+    ) -> TransactionResult {
+        let position: Position = self.ctx.fetch(&position);
+        let (operator_registration, _) =
+            operator_pda(&self.ctx.program_id, &self.operator.pubkey());
+        let operator_key = self.operator.pubkey();
+        let instruction = publish_fixing_instruction(FixingArgs {
+            program_id: &self.ctx.program_id,
+            operator: &operator_key,
+            operator_pda: &operator_registration,
+            config: &self.config,
+            market: &self.market,
+            period_start: position.period_start,
+            period_end: position.period_end,
+            rate,
+            source_hash: [7; 32],
+        });
+        let operator = self.operator.insecure_clone();
+        self.send_instruction(instruction, &[&operator])
+    }
+
+    pub fn unwind_position_accounts(
+        &self,
+        position: Pubkey,
+    ) -> saphire::accounts::UnwindPosition {
+        saphire::accounts::UnwindPosition {
+            market: self.market,
+            reserve: self.reserve,
+            trader_margin: self.trader_margin,
+            position,
+            fixing: self.fixing_address(position),
+        }
+    }
+
+    #[allow(clippy::result_large_err)]
+    pub fn unwind_position(
+        &mut self,
+        position: Pubkey,
+    ) -> TransactionResult {
+        let instruction = unwind_position_instruction(
+            self.ctx.program_id,
+            self.unwind_position_accounts(position),
+        );
+        self.send_instruction(instruction, &[])
+    }
+}
+
+pub fn unwind_position_instruction(
+    program_id: Pubkey,
+    accounts: saphire::accounts::UnwindPosition,
+) -> Instruction {
+    Instruction::new_with_bytes(
+        program_id,
+        &saphire::instruction::UnwindPosition {}.data(),
+        accounts.to_account_metas(None),
+    )
+}
+
+pub fn unwind_test_position(
+    world: &mut PositionWorld,
+    position: Pubkey,
+) {
+    world
+        .unwind_position(position)
+        .expect("unwind_position failed");
 }
 
 pub fn close_position_instruction(

@@ -155,3 +155,28 @@ impl OpenCore<'_, '_> {
         Ok(())
     }
 }
+
+pub fn release_position(
+    market: &mut Market,
+    reserve: &mut Reserve,
+    trader_margin: &mut TraderMargin,
+    position: &Position,
+) -> Result<()> {
+    trader_margin.locked = trader_margin
+        .locked
+        .checked_sub(position.locked_margin)
+        .ok_or(ErrorCode::MathOverflow)?;
+    trader_margin.open_positions = trader_margin
+        .open_positions
+        .checked_sub(1)
+        .ok_or(ErrorCode::MathOverflow)?;
+    reserve.committed = reserve
+        .committed
+        .checked_sub(position.committed_reserve)
+        .ok_or(ErrorCode::MathOverflow)?;
+    market.open_interest = market
+        .open_interest
+        .checked_sub(position.notional)
+        .ok_or(ErrorCode::MathOverflow)?;
+    Ok(())
+}

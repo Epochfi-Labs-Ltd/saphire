@@ -10,6 +10,7 @@ pub mod margin;
 pub mod market;
 pub mod operator;
 pub mod position;
+pub mod quote;
 pub mod reserve;
 
 pub use accounts::*;

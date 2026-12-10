@@ -15,6 +15,7 @@ pub struct CreateMarket<'info> {
         seeds = [b"operator", operator.key().as_ref()],
         bump
     )]
+    /// CHECK: deserialized as OperatorData and checked active in the handler.
     pub operator_pda: UncheckedAccount<'info>,
     #[account(
         seeds = [b"config"],

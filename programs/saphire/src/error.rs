@@ -56,4 +56,16 @@ pub enum ErrorCode {
     NotOpen,
     #[msg("Period has ended: settle instead of closing")]
     UseSettle,
+    #[msg("Market not active")]
+    MarketNotActive,
+    #[msg("Market not halted")]
+    MarketNotHalted,
+    #[msg("Market already closed")]
+    MarketClosed,
+    #[msg("Program already paused")]
+    ProgramAlreadyPaused,
+    #[msg("Unauthorized admin")]
+    UnauthorizedAdmin,
+    #[msg("Program is activate")]
+    ProgramIsActivate,
 }

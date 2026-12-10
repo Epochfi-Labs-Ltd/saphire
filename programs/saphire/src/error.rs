@@ -60,8 +60,6 @@ pub enum ErrorCode {
     InvalidMarketForQuote,
     #[msg("Spread too high")]
     SpreadTooHigh,
-    #[msg("Rate out of range")]
-    RateOutOfRange,
     #[msg("Market not active")]
     MarketNotActive,
     #[msg("Invalid notional")]

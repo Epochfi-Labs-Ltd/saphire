@@ -87,6 +87,10 @@ pub mod saphire {
         ctx.accounts.close_position()
     }
 
+    pub fn unwind_position(ctx: Context<UnwindPosition>) -> Result<()> {
+        ctx.accounts.unwind_position(ctx.program_id)
+    }
+
     pub fn fund_reserve(
         ctx: Context<FundReserve>,
         amount: u64,

@@ -16,6 +16,7 @@ pub mod register_operator;
 pub mod resume_market;
 pub mod resume_program;
 pub mod suspend_trader;
+pub mod unwind_position;
 pub mod update_config;
 pub mod withdraw_reserve;
 
@@ -36,5 +37,6 @@ pub use register_operator::*;
 pub use resume_market::*;
 pub use resume_program::*;
 pub use suspend_trader::*;
+pub use unwind_position::*;
 pub use update_config::*;
 pub use withdraw_reserve::*;

@@ -1,4 +1,5 @@
 pub mod config;
+pub mod fixing;
 pub mod market;
 pub mod operator_data;
 pub mod position;
@@ -8,6 +9,7 @@ pub mod trader_margin;
 pub mod trader_status;
 
 pub use config::*;
+pub use fixing::*;
 pub use market::*;
 pub use operator_data::*;
 pub use position::*;

@@ -16,5 +16,6 @@ mod test_open_position_signed;
 mod test_operator_register_deactivate;
 mod test_position_world;
 mod test_publish_fixing;
+mod test_unwind_position;
 mod test_update_config;
 mod test_withdraw_reserve;

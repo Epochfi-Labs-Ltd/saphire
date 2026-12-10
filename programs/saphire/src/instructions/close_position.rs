@@ -1,6 +1,8 @@
 use crate::error::ErrorCode;
 use crate::events::PositionClosed;
-use crate::instructions::position_common::{fra_quote, math_error, require_fresh_quote};
+use crate::instructions::position_common::{
+    fra_quote, math_error, release_position, require_fresh_quote,
+};
 use crate::state::{Market, Position, PositionStatus, Quote, Reserve, TraderMargin};
 use anchor_lang::prelude::*;
 use anchor_spl::token_interface::{
@@ -114,26 +116,12 @@ impl<'info> ClosePosition<'info> {
             self.pay_reserve(amount)?;
         }
 
-        let position = &self.position;
-        let margin = &mut self.trader_margin;
-        margin.locked = margin
-            .locked
-            .checked_sub(position.locked_margin)
-            .ok_or(ErrorCode::MathOverflow)?;
-        margin.open_positions = margin
-            .open_positions
-            .checked_sub(1)
-            .ok_or(ErrorCode::MathOverflow)?;
-        self.reserve.committed = self
-            .reserve
-            .committed
-            .checked_sub(position.committed_reserve)
-            .ok_or(ErrorCode::MathOverflow)?;
-        self.market.open_interest = self
-            .market
-            .open_interest
-            .checked_sub(position.notional)
-            .ok_or(ErrorCode::MathOverflow)?;
+        release_position(
+            &mut self.market,
+            &mut self.reserve,
+            &mut self.trader_margin,
+            &self.position,
+        )?;
 
         let position = &mut self.position;
         position.status = PositionStatus::Closed;

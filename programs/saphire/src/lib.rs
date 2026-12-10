@@ -120,4 +120,15 @@ pub mod saphire {
     pub fn resume_program(ctx: Context<ResumeProgram>) -> Result<()> {
         ctx.accounts.resume_program()
     }
+
+    pub fn publish_fixing(
+        ctx: Context<PublishFixing>,
+        period_start: i64,
+        period_end: i64,
+        rate: u64,
+        source_hash: [u8; 32],
+    ) -> Result<()> {
+        ctx.accounts
+            .publish_fixing(period_start, period_end, rate, source_hash, ctx.bumps)
+    }
 }

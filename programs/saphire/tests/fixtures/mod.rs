@@ -3,6 +3,8 @@
 
 pub mod accounts;
 pub mod admit_trader;
+pub mod clock;
+pub mod fixing;
 pub mod lifecycle;
 pub mod margin;
 pub mod market;

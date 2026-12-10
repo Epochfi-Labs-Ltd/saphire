@@ -68,4 +68,8 @@ pub enum ErrorCode {
     UnauthorizedAdmin,
     #[msg("Program is activate")]
     ProgramIsActivate,
+    #[msg("Rate out of range")]
+    RateOutOfRange,
+    #[msg("Period not ended")]
+    PeriodNotEnded,
 }

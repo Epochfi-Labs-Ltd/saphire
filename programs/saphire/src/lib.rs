@@ -113,6 +113,8 @@ pub mod saphire {
     ) -> Result<()> {
         ctx.accounts
             .publish_quote(fixed_mid, half_spread_bps, max_notional_at_quote, ctx.bumps)
+    }
+
     pub fn halt_market(ctx: Context<HaltMarket>) -> Result<()> {
         ctx.accounts.halt_market()
     }

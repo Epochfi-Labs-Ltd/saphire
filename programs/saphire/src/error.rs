@@ -66,8 +66,6 @@ pub enum ErrorCode {
     MarketNotActive,
     #[msg("Invalid notional")]
     InvalidNotional,
-    #[msg("Market not active")]
-    MarketNotActive,
     #[msg("Market not halted")]
     MarketNotHalted,
     #[msg("Market already closed")]

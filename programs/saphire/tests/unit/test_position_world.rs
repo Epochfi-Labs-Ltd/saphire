@@ -1,5 +1,7 @@
 use fra_math::{derive_period, year_fraction_days, WeekendOnly, SECONDS_PER_DAY};
-use saphire::state::{Config, Fixing, Market, MarketStatus, Quote, Reserve, Side, TraderMargin};
+use saphire::state::{
+    Config, Fixing, Market, MarketStatus, Position, Quote, Reserve, Side, TraderMargin,
+};
 
 use crate::fixtures::{open_test_position, ts, PositionMarketParams, PositionWorld};
 
@@ -82,5 +84,19 @@ fn fixing_helpers_point_at_the_published_fixing() {
         .expect("publish_fixing failed");
     let fixing: Fixing = world.ctx.fetch(&world.fixing_address(position));
     assert_eq!(fixing.market, world.market);
+    assert_eq!(fixing.rate, 43_000);
+}
+
+#[test]
+fn install_fixing_matches_a_published_fixing() {
+    let mut world = PositionWorld::new(PositionMarketParams::worked_example());
+    let position = open_test_position(&mut world, Side::PayFixed, 1_000_000);
+
+    world.install_fixing(position, 43_000);
+    let fixing: Fixing = world.ctx.fetch(&world.fixing_address(position));
+    let terms: Position = world.ctx.fetch(&position);
+    assert_eq!(fixing.market, world.market);
+    assert_eq!(fixing.period_start, terms.period_start);
+    assert_eq!(fixing.period_end, terms.period_end);
     assert_eq!(fixing.rate, 43_000);
 }

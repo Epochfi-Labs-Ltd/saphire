@@ -40,6 +40,9 @@ const K: u64 = 40_700;
 const LOCK: u64 = 20_000 * USDC;
 const SOFR_REALISED: u64 = 43_000;
 const PAYOUT: u64 = 568_611_111;
+const CLOSE_MID: u64 = 42_500;
+const CLOSE_PNL: u64 = 395_555_555;
+const GRACE_DAYS: i64 = 5;
 
 struct Lifecycle {
     ctx: TestContext,
@@ -59,6 +62,7 @@ struct Lifecycle {
     operator_wallet: Pubkey,
     trader_wallet: Pubkey,
     params: CreateMarketParams,
+    step: u32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -143,6 +147,7 @@ impl Lifecycle {
             operator_wallet,
             trader_wallet,
             params,
+            step: 0,
         }
     }
 
@@ -156,7 +161,25 @@ impl Lifecycle {
         if let Err(err) = self.ctx.send(&[ix], signers) {
             panic!("{step} failed: {:?}\n{}", err.err, err.meta.logs.join("\n"));
         }
-        println!("\n== {step}");
+        self.step += 1;
+        println!("\n== {}. {step}", self.step);
+    }
+
+    fn refused(
+        &mut self,
+        step: &str,
+        ix: Instruction,
+        signers: &[&Keypair],
+        error: &str,
+    ) {
+        self.ctx.svm.expire_blockhash();
+        let err = self
+            .ctx
+            .send(&[ix], signers)
+            .expect_err("instruction should be refused");
+        let logs = err.meta.logs.join("\n");
+        assert!(logs.contains(error), "expected {error}, got:\n{logs}");
+        println!("\n== {step}: refused with {error}");
     }
 
     fn travel_to(
@@ -251,11 +274,7 @@ impl Lifecycle {
             .to_account_metas(None),
         );
         let admin = self.admin.insecure_clone();
-        self.send(
-            "1. admin: init_config (fee 1 bp, ceiling 25%)",
-            ix,
-            &[&admin],
-        );
+        self.send("admin: init_config (fee 1 bp, ceiling 25%)", ix, &[&admin]);
     }
 
     fn register_operator(&mut self) {
@@ -267,7 +286,7 @@ impl Lifecycle {
             &self.operator_registration,
         );
         let (admin, operator) = (self.admin.insecure_clone(), self.operator.insecure_clone());
-        self.send("2. admin: register_operator", ix, &[&admin, &operator]);
+        self.send("admin: register_operator", ix, &[&admin, &operator]);
     }
 
     fn create_market(&mut self) {
@@ -278,7 +297,7 @@ impl Lifecycle {
             &self.params,
         );
         let operator = self.operator.insecure_clone();
-        self.send("3. operator: create_market SOFR/USDC 3x3", ix, &[&operator]);
+        self.send("operator: create_market SOFR/USDC 3x3", ix, &[&operator]);
     }
 
     fn reserve_args(
@@ -305,13 +324,16 @@ impl Lifecycle {
         let ix = fund_reserve_instruction(self.reserve_args(amount));
         let operator = self.operator.insecure_clone();
         self.send(
-            &format!("4. operator: fund_reserve {}", usdc(amount)),
+            &format!("operator: fund_reserve {}", usdc(amount)),
             ix,
             &[&operator],
         );
     }
 
-    fn publish_quote(&mut self) {
+    fn publish_quote(
+        &mut self,
+        fixed_mid: u64,
+    ) {
         let program_id = self.ctx.program_id;
         let operator_key = self.operator.pubkey();
         let ix = publish_quote_ix(PublishQuoteArgs {
@@ -321,13 +343,17 @@ impl Lifecycle {
             market: &self.market,
             config: &self.config,
             quote: &self.quote,
-            fixed_mid: FIXED_MID,
+            fixed_mid,
             half_spread_bps: HALF_SPREAD_BPS,
             max_notional_at_quote: MAX_AT_QUOTE,
         });
         let operator = self.operator.insecure_clone();
         self.send(
-            "5. operator: publish_quote 4.0500% +/- 2 bp",
+            &format!(
+                "operator: publish_quote {}.{:04}% +/- 2 bp",
+                fixed_mid / 10_000,
+                fixed_mid % 10_000
+            ),
             ix,
             &[&operator],
         );
@@ -344,7 +370,7 @@ impl Lifecycle {
             &self.eligibility,
         );
         let operator = self.operator.insecure_clone();
-        self.send("6. operator: admit_trader", ix, &[&operator]);
+        self.send("operator: admit_trader", ix, &[&operator]);
     }
 
     fn init_trader_margin(&mut self) {
@@ -355,7 +381,7 @@ impl Lifecycle {
             EXPECTED_MINT,
         );
         let trader = self.trader.insecure_clone();
-        self.send("7. trader: init_trader_margin", ix, &[&trader]);
+        self.send("trader: init_trader_margin", ix, &[&trader]);
     }
 
     fn margin_transfer(
@@ -406,7 +432,7 @@ impl Lifecycle {
         );
         let trader = self.trader.insecure_clone();
         self.send(
-            &format!("9. trader: open_position pay-fixed {}", usdc(NOTIONAL)),
+            &format!("trader: open_position pay-fixed {}", usdc(NOTIONAL)),
             ix,
             &[&trader],
         );
@@ -431,7 +457,7 @@ impl Lifecycle {
             source_hash: [7; 32],
         });
         let operator = self.operator.insecure_clone();
-        self.send("10. operator: publish_fixing 4.3000%", ix, &[&operator]);
+        self.send("operator: publish_fixing 4.3000%", ix, &[&operator]);
     }
 
     fn settle(
@@ -459,7 +485,66 @@ impl Lifecycle {
                 token_program: TOKEN_PROGRAM_ID,
             },
         );
-        self.send("11. anyone (keeper): settle_position", ix, &[]);
+        self.send("anyone (keeper): settle_position", ix, &[]);
+    }
+
+    fn close(
+        &mut self,
+        position: Pubkey,
+    ) {
+        let ix = crate::fixtures::close_position_instruction(
+            self.ctx.program_id,
+            saphire::accounts::ClosePosition {
+                trader: self.trader.pubkey(),
+                market: self.market,
+                quote: self.quote,
+                trader_margin: self.trader_margin,
+                margin_vault: self.margin_vault,
+                reserve: self.reserve,
+                reserve_vault: self.reserve_vault,
+                settlement_mint: EXPECTED_MINT,
+                position,
+                token_program: TOKEN_PROGRAM_ID,
+            },
+        );
+        let trader = self.trader.insecure_clone();
+        self.send("trader: close_position early", ix, &[&trader]);
+    }
+
+    fn unwind_ix(
+        &self,
+        position: Pubkey,
+        terms: &Position,
+    ) -> Instruction {
+        let (fixing, _) = fixing_addresses(
+            &self.ctx.program_id,
+            &self.market,
+            terms.period_start,
+            terms.period_end,
+        );
+        crate::fixtures::unwind_position_instruction(
+            self.ctx.program_id,
+            saphire::accounts::UnwindPosition {
+                market: self.market,
+                reserve: self.reserve,
+                trader_margin: self.trader_margin,
+                position,
+                fixing,
+            },
+        )
+    }
+
+    fn withdraw_all(&mut self) {
+        let b = self.balances();
+        self.margin_transfer(
+            "trader: withdraw_margin",
+            MarginTransfer::Withdraw,
+            b.margin_balance,
+        );
+        self.withdraw_reserve(b.reserve_balance);
+        let b = self.check();
+        assert_eq!(b.margin_balance, 0);
+        assert_eq!(b.reserve_balance, 0);
     }
 
     fn withdraw_reserve(
@@ -469,15 +554,15 @@ impl Lifecycle {
         let ix = withdraw_reserve_instruction(self.reserve_args(amount));
         let operator = self.operator.insecure_clone();
         self.send(
-            &format!("13. operator: withdraw_reserve {}", usdc(amount)),
+            &format!("operator: withdraw_reserve {}", usdc(amount)),
             ix,
             &[&operator],
         );
     }
 }
 
-#[test]
-fn lifecycle_open_fast_forward_settle_withdraw() {
+fn open_position_on_a_fresh_market(title: &str) -> (Lifecycle, Pubkey, Position) {
+    println!("\n######## {title}");
     let mut world = Lifecycle::new();
     let trade_time = ts_hm(2026, 11, 19, 15, 0);
     world.travel_to(trade_time);
@@ -500,7 +585,7 @@ fn lifecycle_open_fast_forward_settle_withdraw() {
     assert_eq!(b.reserve_balance, RESERVE_FUNDING);
     assert_eq!(b.operator_wallet, OPERATOR_WALLET - RESERVE_FUNDING);
 
-    world.publish_quote();
+    world.publish_quote(FIXED_MID);
     let quote: Quote = world.ctx.fetch(&world.quote);
     assert_eq!(quote.fixed_mid, FIXED_MID);
     assert_eq!(quote.published_at, trade_time);
@@ -511,7 +596,7 @@ fn lifecycle_open_fast_forward_settle_withdraw() {
 
     world.init_trader_margin();
     world.margin_transfer(
-        "8. trader: deposit_margin",
+        "trader: deposit_margin",
         MarginTransfer::Deposit,
         TRADER_WALLET,
     );
@@ -543,6 +628,14 @@ fn lifecycle_open_fast_forward_settle_withdraw() {
     assert_eq!(b.reserve_committed, LOCK);
     assert_eq!(b.open_interest, NOTIONAL);
 
+    (world, position, terms)
+}
+
+#[test]
+fn lifecycle_open_fast_forward_settle_withdraw() {
+    let (mut world, position, terms) =
+        open_position_on_a_fresh_market("open -> fast-forward -> fixing -> settle");
+
     world.travel_to(terms.period_start);
     println!("   position is live: the rate period has started");
     world.check();
@@ -566,7 +659,7 @@ fn lifecycle_open_fast_forward_settle_withdraw() {
     assert_eq!(b.open_interest, 0);
 
     world.margin_transfer(
-        "12. trader: withdraw_margin",
+        "trader: withdraw_margin",
         MarginTransfer::Withdraw,
         TRADER_WALLET + PAYOUT,
     );
@@ -576,4 +669,75 @@ fn lifecycle_open_fast_forward_settle_withdraw() {
     assert_eq!(b.operator_wallet, OPERATOR_WALLET - PAYOUT);
     assert_eq!(b.margin_balance, 0);
     assert_eq!(b.reserve_balance, 0);
+}
+
+#[test]
+fn lifecycle_open_close_early_withdraw() {
+    let (mut world, position, terms) =
+        open_position_on_a_fresh_market("open -> fast-forward 4 weeks -> close early");
+
+    world.travel_to(ts_hm(2026, 12, 17, 15, 0));
+    world.publish_quote(CLOSE_MID);
+    world.close(position);
+    let closed: Position = world.ctx.fetch(&position);
+    println!(
+        "   closed at receive-fixed 4.2300% vs K 4.0700% over 89 days -> {} USDC to the trader (early-close fee not charged yet, #52)",
+        usdc(CLOSE_PNL)
+    );
+    assert_eq!(closed.status, PositionStatus::Closed);
+    assert_eq!(closed.settled_amount, CLOSE_PNL as i64);
+    let b = world.check();
+    assert_eq!(b.margin_balance, TRADER_WALLET + CLOSE_PNL);
+    assert_eq!(b.margin_locked, 0);
+    assert_eq!(b.reserve_balance, RESERVE_FUNDING - CLOSE_PNL);
+    assert_eq!(b.reserve_committed, 0);
+    assert_eq!(b.open_interest, 0);
+
+    world.travel_to(terms.period_end);
+    let after: Position = world.ctx.fetch(&position);
+    assert_eq!(after.status, PositionStatus::Closed);
+
+    world.withdraw_all();
+    let b = world.balances();
+    assert_eq!(b.trader_wallet, TRADER_WALLET + CLOSE_PNL);
+    assert_eq!(b.operator_wallet, OPERATOR_WALLET - CLOSE_PNL);
+}
+
+#[test]
+fn lifecycle_open_no_fixing_unwind_withdraw() {
+    let (mut world, position, terms) = open_position_on_a_fresh_market(
+        "open -> fast-forward past period end, no fixing -> unwind",
+    );
+
+    world.travel_to(terms.period_end);
+    let ix = world.unwind_ix(position, &terms);
+    world.refused(
+        "anyone: unwind_position inside the grace period",
+        ix,
+        &[],
+        "GraceNotElapsed",
+    );
+
+    world.travel_to(terms.period_end + GRACE_DAYS * 86_400);
+    let ix = world.unwind_ix(position, &terms);
+    world.send(
+        "anyone (keeper): unwind_position, no fixing after 5 days",
+        ix,
+        &[],
+    );
+    let unwound: Position = world.ctx.fetch(&position);
+    println!("   unwound: locks released, no PnL");
+    assert_eq!(unwound.status, PositionStatus::Unwound);
+    assert_eq!(unwound.settled_amount, 0);
+    let b = world.check();
+    assert_eq!(b.margin_balance, TRADER_WALLET);
+    assert_eq!(b.margin_locked, 0);
+    assert_eq!(b.reserve_balance, RESERVE_FUNDING);
+    assert_eq!(b.reserve_committed, 0);
+    assert_eq!(b.open_interest, 0);
+
+    world.withdraw_all();
+    let b = world.balances();
+    assert_eq!(b.trader_wallet, TRADER_WALLET);
+    assert_eq!(b.operator_wallet, OPERATOR_WALLET);
 }

@@ -64,7 +64,7 @@ pub struct Config { pub authority: Pubkey, pub protocol_fee_bps: u16, pub fee_va
 
 ### OperatorRegistration `A`
 - **Seeds** `[b"operator", operator]`
-- **Created by** IX-03 · **Written by** IX-04 · **Read by** IX-05 (`active`)
+- **Created by** IX-03 · **Written by** IX-04 · **Read by** every operator-signed instruction (`active`): IX-05–10, IX-13/14, IX-21, IX-25, IX-27
 ```rust
 pub struct OperatorRegistration { pub operator: Pubkey, pub active: bool, pub bump: u8 }
 ```
@@ -165,6 +165,8 @@ pub struct Fixing { pub market: Pubkey, pub period_start: i64, pub period_end: i
 
 Each card: header labels → **Accounts** (name · access · constraint) → **Validation** (what the account struct cannot express) → **Logic** → **Errors**.
 
+**Signers (decision 1).** The admin signs only IX-01–04 and IX-15/16. Every other Segment A instruction is signed by the operator, including `create_market`, `admit_trader`, `suspend_trader`, `halt_market` and `resume_market`. An operator-signed instruction checks two things: the signer's `OperatorRegistration` exists and is `active` (`OperatorInactive`), and, except for `create_market`, `market.operator == operator` (`NotOperator`). `create_market` writes `market.operator = signer`, so the operator that creates a market is the only one that can run it. The admin can't act on a market. To stop a bad operator, the admin deactivates it (IX-04); that blocks its operator-signed instructions on every market it runs.
+
 ### IX-01 `initialize_config(protocol_fee_bps: u16, rate_ceiling: u64)` `A` `admin`
 Implements: parameters for REQ-02a, 16, 33, 55
 
@@ -217,7 +219,7 @@ Implements: REQ-02b, 02c
 Implements: REQ-01–06
 
 **Accounts**
-- `operator` · signer, payer
+- `operator` · signer, payer · becomes `market.operator`
 - `config` R
 - `operator_registration` R · seeds `[b"operator", operator]` · `constraint = active`
 - `settlement_mint`
@@ -239,12 +241,12 @@ Implements: REQ-01–06
 3. Quote: `market`, zeroed, `epoch = 0` (unpublished)
 4. Emit `MarketCreated`
 
-**Errors** · `OperatorInactive` (REQ-02/02c), `MarketExists` (init, REQ-03), `InvalidParams`
+**Errors** · `OperatorInactive` (REQ-02/02c), `MarketExists` (init, REQ-03), `InvalidParams`. Not `NotOperator`: no market exists yet.
 
 ### IX-06 `fund_reserve(amount: u64)` `A` `operator` `halt-ok` `pause-ok`
 Implements: REQ-07, 08
 
-**Accounts** · `operator` signer, `market.operator == operator` · `market` R · `reserve` W, `has_one = market` · `reserve_vault` W, `== reserve.vault` · `operator_token_account` W, mint = settlement_mint, owner = operator · `token_program`
+**Accounts** · `operator` signer · `operator_registration` R, seeds `[b"operator", operator]`, `active` · `market.operator == operator` · `market` R · `reserve` W, `has_one = market` · `reserve_vault` W, `== reserve.vault` · `operator_token_account` W, mint = settlement_mint, owner = operator · `token_program`
 
 **Validation** · `amount > 0`
 
@@ -254,7 +256,7 @@ Implements: REQ-07, 08
 3. reload vault; assert `balance == reserve_vault.amount`
 4. Emit `ReserveFunded`
 
-**Errors** · `NotOperator` (REQ-08), `InvalidParams`, `WrongMint`, `MirrorMismatch`
+**Errors** · `NotOperator` (REQ-08), `OperatorInactive`, `InvalidParams`, `WrongMint`, `MirrorMismatch`
 
 ### IX-07 `withdraw_reserve(amount: u64)` `A` `operator` `halt-ok` `pause-ok`
 Implements: REQ-09, 10, 11, 74
@@ -268,12 +270,12 @@ Implements: REQ-09, 10, 11, 74
 2. `reserve.balance −= amount`; mirror assert
 3. Emit `ReserveWithdrawn`
 
-**Errors** · `NotOperator` (REQ-11), `InsufficientWithdrawable` (REQ-10), `InvalidParams`
+**Errors** · `NotOperator` (REQ-11), `OperatorInactive`, `InsufficientWithdrawable` (REQ-10), `InvalidParams`
 
 ### IX-08 `publish_quote(fixed_mid: u64, half_spread_bps: u16, max_notional_at_quote: u64)` `A` `operator` `halt-ok`
 Implements: REQ-12–16
 
-**Accounts** · `operator` signer, `market.operator == operator` · `config` R · `market` R · `quote` W, `has_one = market` · `clock`
+**Accounts** · `operator` signer · `operator_registration` R, seeds `[b"operator", operator]`, `active` · `market.operator == operator` · `config` R · `market` R · `quote` W, `has_one = market` · `clock`
 
 **Validation**
 - `market.status != Closed`
@@ -282,42 +284,44 @@ Implements: REQ-12–16
 - `fixed_mid > half_spread_bps · 100` (receive-fixed rate stays positive)
 - `market.min_notional <= max_notional_at_quote <= market.max_notional`
 
-**Logic** · overwrite fields · `published_at = now` · `epoch += 1` (program-advanced, REQ-14) · emit `QuotePublished`
+**Logic** · overwrite fields · `published_at = now` · `epoch = epoch + 1` · emit `QuotePublished`
 
-**Errors** · `NotOperator` (REQ-13), `MarketClosed`, `RateOutOfRange`, `SpreadTooWide`, `InvalidParams`
+**Epoch (REQ-14)** · The program sets `epoch`. The operator never passes it in. Each publish adds exactly one, so `epoch == 0` means no quote has been published yet. A trader or bot can tell two quotes apart by `epoch`, and a reader can tell that a quote changed between two reads. Opens price from the quote as it is in the same transaction, so `epoch` is never an argument to IX-18 either.
+
+**Errors** · `NotOperator` (REQ-13), `OperatorInactive`, `MarketClosed`, `RateOutOfRange`, `SpreadTooWide`, `InvalidParams`
 
 ### IX-09 `admit_trader()` `A` `operator`
 Implements: REQ-17, 19
 
-**Accounts** · `operator` signer, payer, `market.operator == operator` · `market` R · `trader` unchecked wallet · `eligibility` INIT-if-needed, seeds `[b"eligible", market, trader]` · `system_program`
+**Accounts** · `operator` signer, payer · `operator_registration` R, seeds `[b"operator", operator]`, `active` · `market.operator == operator` · `market` R · `trader` unchecked wallet · `eligibility` INIT-if-needed, seeds `[b"eligible", market, trader]` · `system_program`
 
 **Validation** · none (re-admission = reactivate)
 
 **Logic** · write `market`, `trader`, `active = true` · emit `TraderAdmitted`
 
-**Errors** · `NotOperator` (REQ-19)
+**Errors** · `NotOperator` (REQ-19), `OperatorInactive`
 
 ### IX-10 `suspend_trader()` `A` `operator`
 Implements: REQ-18, 19
 
-**Accounts** · `operator` signer, `market.operator == operator` · `market` R · `eligibility` W, `has_one = market`
+**Accounts** · `operator` signer · `operator_registration` R, seeds `[b"operator", operator]`, `active` · `market.operator == operator` · `market` R · `eligibility` W, `has_one = market`
 
 **Validation** · none
 
 **Logic** · `active = false`; margin and positions untouched (REQ-18) · emit `TraderSuspended`
 
-**Errors** · `NotOperator`
+**Errors** · `NotOperator` (REQ-19), `OperatorInactive`
 
 ### IX-13 `halt_market()` / IX-14 `resume_market()` `A` `operator`
 Implements: REQ-72, 73
 
-**Accounts** · `operator` signer, `market.operator == operator` · `market` W
+**Accounts** · `operator` signer · `operator_registration` R, seeds `[b"operator", operator]`, `active` · `market.operator == operator` · `market` W
 
 **Validation** · halt: `status == Active` · resume: `status == Halted`
 
 **Logic** · set status · emit `MarketHalted` / `MarketResumed`. Halt blocks IX-18/19 only; everything else continues (REQ-74).
 
-**Errors** · `NotOperator` (REQ-73), `InvalidTransition`, `MarketNotHalted`
+**Errors** · `NotOperator` (REQ-73), `OperatorInactive`, `InvalidTransition`, `MarketNotHalted`
 
 ### IX-15 `pause_program()` / IX-16 `resume_program()` `A` `admin`
 Implements: REQ-02d, 74a, 41

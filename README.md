@@ -106,20 +106,25 @@ RFQ deals use a **co-signer**. The operator signs the trader's `open_position_si
 
 ## Documents
 
+- [Implementation guide](docs/implementation.md): account cards, instruction cards, signers, errors.
 - [Testing](docs/testing.md): running the tests, the fixture API and the lifecycle steps.
+- [Toolchain](docs/toolchain.md): pinned versions, setup and the CI checks.
+- [Skeleton](docs/skeleton.md): what each file in the repo is, and what is still planned.
 - Program Implementation Guide (Segments A, B, C): requirements, shared state contract, instruction cards, traceability, per-segment implementation detail with flow diagrams for every instruction.
 - Section 2: Process Log — first drafts, self-check, red-team decisions.
 - Meeting notes and decision matrix (14 decisions).
 
 Markdown copies of these will live under `docs/` as they are finalised.
 
-## Repository layout (planned)
+## Repository layout
+
+File by file in [docs/skeleton.md](docs/skeleton.md).
 
 ```
 programs/saphire/        Anchor program (segments A, B, C as modules)
 crates/fra_math/         shared pricing, date and rounding helpers
 programs/saphire/tests/  Rust LiteSVM tests and fixtures (see docs/testing.md)
-keeper/                  settle/unwind cron and SOFR fixing script
+keeper/                  settle/unwind cron and SOFR fixing script (planned)
 docs/                    this README's diagrams and the markdown docs
 ```
 

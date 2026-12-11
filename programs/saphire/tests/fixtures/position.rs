@@ -16,7 +16,9 @@ use {
     fra_math::{days_from_civil, derive_period, WeekendOnly, SECONDS_PER_DAY},
     litesvm::types::TransactionResult,
     litesvm_token::MintTo,
-    saphire::state::{Config, Market, MarketStatus, Position, Quote, Reserve, Side, TraderMargin},
+    saphire::state::{
+        Config, Fixing, Market, MarketStatus, Position, Quote, Reserve, Side, TraderMargin,
+    },
     saphire::DealTerms,
     solana_keypair::Keypair,
     solana_signer::Signer,
@@ -532,6 +534,59 @@ impl PositionWorld {
         self.send_instruction(instruction, &[&operator])
     }
 
+    pub fn install_fixing(
+        &mut self,
+        position: Pubkey,
+        rate: u64,
+    ) {
+        let terms: Position = self.ctx.fetch(&position);
+        let (address, bump) = fixing_addresses(
+            &self.ctx.program_id,
+            &self.market,
+            terms.period_start,
+            terms.period_end,
+        );
+        let fixing = Fixing {
+            market: self.market,
+            period_start: terms.period_start,
+            period_end: terms.period_end,
+            rate,
+            published_at: self.now(),
+            source_hash: [7; 32],
+            bump,
+        };
+        install_anchor_account(&mut self.ctx, address, &fixing, 8 + Fixing::INIT_SPACE);
+    }
+
+    pub fn settle_position_accounts(
+        &self,
+        position: Pubkey,
+    ) -> saphire::accounts::SettlePosition {
+        saphire::accounts::SettlePosition {
+            market: self.market,
+            reserve: self.reserve,
+            reserve_vault: self.reserve_vault,
+            trader_margin: self.trader_margin,
+            margin_vault: self.margin_vault,
+            settlement_mint: self.mint,
+            position,
+            fixing: self.fixing_address(position),
+            token_program: TOKEN_PROGRAM_ID,
+        }
+    }
+
+    #[allow(clippy::result_large_err)]
+    pub fn settle_position(
+        &mut self,
+        position: Pubkey,
+    ) -> TransactionResult {
+        let instruction = settle_position_instruction(
+            self.ctx.program_id,
+            self.settle_position_accounts(position),
+        );
+        self.send_instruction(instruction, &[])
+    }
+
     pub fn unwind_position_accounts(
         &self,
         position: Pubkey,
@@ -556,6 +611,26 @@ impl PositionWorld {
         );
         self.send_instruction(instruction, &[])
     }
+}
+
+pub fn settle_position_instruction(
+    program_id: Pubkey,
+    accounts: saphire::accounts::SettlePosition,
+) -> Instruction {
+    Instruction::new_with_bytes(
+        program_id,
+        &saphire::instruction::SettlePosition {}.data(),
+        accounts.to_account_metas(None),
+    )
+}
+
+pub fn settle_test_position(
+    world: &mut PositionWorld,
+    position: Pubkey,
+) {
+    world
+        .settle_position(position)
+        .expect("settle_position failed");
 }
 
 pub fn unwind_position_instruction(

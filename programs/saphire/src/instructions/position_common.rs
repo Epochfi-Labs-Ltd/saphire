@@ -4,6 +4,9 @@ use crate::state::{
     Config, Market, MarketStatus, Origin, Position, PositionStatus, Quote, Reserve, TraderMargin,
 };
 use anchor_lang::prelude::*;
+use anchor_spl::token_interface::{
+    transfer_checked, Mint, TokenAccount, TokenInterface, TransferChecked,
+};
 use fra_math::{Fra, FraMathError, OpenParams};
 
 pub fn math_error(_: FraMathError) -> Error {
@@ -179,4 +182,140 @@ pub fn release_position(
         .checked_sub(position.notional)
         .ok_or(ErrorCode::MathOverflow)?;
     Ok(())
+}
+
+pub struct Payout<'a, 'info> {
+    pub reserve: &'a mut Account<'info, Reserve>,
+    pub reserve_vault: &'a mut InterfaceAccount<'info, TokenAccount>,
+    pub trader_margin: &'a mut Account<'info, TraderMargin>,
+    pub margin_vault: &'a mut InterfaceAccount<'info, TokenAccount>,
+    pub settlement_mint: &'a InterfaceAccount<'info, Mint>,
+    pub token_program: &'a Interface<'info, TokenInterface>,
+}
+
+impl<'info> Payout<'_, 'info> {
+    pub fn pay(
+        mut self,
+        net: i128,
+    ) -> Result<i64> {
+        let settled_amount = i64::try_from(net).map_err(|_| ErrorCode::MathOverflow)?;
+        let amount = u64::try_from(net.unsigned_abs()).map_err(|_| ErrorCode::MathOverflow)?;
+        if net > 0 {
+            self.pay_trader(amount)?;
+        } else if net < 0 {
+            self.pay_reserve(amount)?;
+        }
+        Ok(settled_amount)
+    }
+
+    fn pay_trader(
+        &mut self,
+        amount: u64,
+    ) -> Result<()> {
+        let market = self.reserve.market;
+        let bump = [self.reserve.bump];
+        let seeds: &[&[u8]] = &[b"reserve", market.as_ref(), &bump];
+        let (margin_before, reserve_before) = (self.margin_vault.amount, self.reserve_vault.amount);
+
+        self.transfer(
+            self.reserve_vault.to_account_info(),
+            self.margin_vault.to_account_info(),
+            self.reserve.to_account_info(),
+            seeds,
+            amount,
+        )?;
+
+        self.reserve.balance = self
+            .reserve
+            .balance
+            .checked_sub(amount)
+            .ok_or(ErrorCode::MathOverflow)?;
+        self.trader_margin.balance = self
+            .trader_margin
+            .balance
+            .checked_add(amount)
+            .ok_or(ErrorCode::MathOverflow)?;
+        self.check_vaults_moved(margin_before, reserve_before, amount, true)
+    }
+
+    fn pay_reserve(
+        &mut self,
+        amount: u64,
+    ) -> Result<()> {
+        let market = self.trader_margin.market;
+        let trader = self.trader_margin.trader;
+        let bump = [self.trader_margin.bump];
+        let seeds: &[&[u8]] = &[b"margin", market.as_ref(), trader.as_ref(), &bump];
+        let (margin_before, reserve_before) = (self.margin_vault.amount, self.reserve_vault.amount);
+
+        self.transfer(
+            self.margin_vault.to_account_info(),
+            self.reserve_vault.to_account_info(),
+            self.trader_margin.to_account_info(),
+            seeds,
+            amount,
+        )?;
+
+        self.trader_margin.balance = self
+            .trader_margin
+            .balance
+            .checked_sub(amount)
+            .ok_or(ErrorCode::MathOverflow)?;
+        self.reserve.balance = self
+            .reserve
+            .balance
+            .checked_add(amount)
+            .ok_or(ErrorCode::MathOverflow)?;
+        self.check_vaults_moved(margin_before, reserve_before, amount, false)
+    }
+
+    fn transfer(
+        &self,
+        from: AccountInfo<'info>,
+        to: AccountInfo<'info>,
+        authority: AccountInfo<'info>,
+        seeds: &[&[u8]],
+        amount: u64,
+    ) -> Result<()> {
+        let signer_seeds = &[seeds];
+        let cpi_context = CpiContext::new(
+            self.token_program.key(),
+            TransferChecked {
+                from,
+                mint: self.settlement_mint.to_account_info(),
+                to,
+                authority,
+            },
+        )
+        .with_signer(signer_seeds);
+        transfer_checked(cpi_context, amount, self.settlement_mint.decimals)
+    }
+
+    fn check_vaults_moved(
+        &mut self,
+        margin_before: u64,
+        reserve_before: u64,
+        amount: u64,
+        to_trader: bool,
+    ) -> Result<()> {
+        self.margin_vault.reload()?;
+        self.reserve_vault.reload()?;
+        let (margin_after, reserve_after) = (self.margin_vault.amount, self.reserve_vault.amount);
+        let moved = if to_trader {
+            (
+                margin_after.checked_sub(margin_before),
+                reserve_before.checked_sub(reserve_after),
+            )
+        } else {
+            (
+                margin_before.checked_sub(margin_after),
+                reserve_after.checked_sub(reserve_before),
+            )
+        };
+        require!(
+            moved == (Some(amount), Some(amount)),
+            ErrorCode::MirrorMismatch
+        );
+        Ok(())
+    }
 }

@@ -87,6 +87,10 @@ pub mod saphire {
         ctx.accounts.close_position()
     }
 
+    pub fn settle_position(ctx: Context<SettlePosition>) -> Result<()> {
+        ctx.accounts.settle_position()
+    }
+
     pub fn unwind_position(ctx: Context<UnwindPosition>) -> Result<()> {
         ctx.accounts.unwind_position(ctx.program_id)
     }

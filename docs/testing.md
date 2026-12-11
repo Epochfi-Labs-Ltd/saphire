@@ -139,6 +139,18 @@ world.open_position(Side::PayFixed, n).expect("exactly at the limit is allowed")
 
 `operator::assert_error`, `lifecycle::assert_error` and `fixing::assert_fixing_error` do the same log check with a different signature. New tests should use `assert_fails_with`.
 
+## End-to-end lifecycle
+
+`unit/test_lifecycle_e2e.rs` walks the whole happy path with real instructions only, nothing installed except the USDC mint at `EXPECTED_MINT`:
+
+init_config → register_operator → create_market → fund_reserve 600,000 → publish_quote 4.05% ± 2 bp → admit_trader → init_trader_margin → deposit 50,000 → open_position pay-fixed 1,000,000 → clock to period_start → clock to period_end → publish_fixing 4.30% → settle_position (568.611111 to the trader) → withdraw_margin → withdraw_reserve.
+
+Amounts are real USDC base units. After every step it checks that both vaults match their mirrors and that USDC is conserved across wallets and vaults. Run it with the step log, for a demo:
+
+```sh
+cargo build-sbf && cargo test -p saphire lifecycle_open -- --nocapture
+```
+
 ## Position lifecycle steps
 
 The steps a lifecycle test walks through with `PositionWorld`:

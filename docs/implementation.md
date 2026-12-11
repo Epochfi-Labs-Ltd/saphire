@@ -9,7 +9,7 @@ Instruction cards and account cards for the FRA program. Read the two maps, then
 | `A` `B` `C` | Owning segment: A Market & Reserve (Ritam) · B Positions (Liam) · C Fixing & Settlement (Greg) |
 | `admin` `operator` `trader` `anyone` | Who signs |
 | `R` `W` `INIT` `CLOSE` | How the instruction touches an account: read · write · create · close |
-| `REQ-nn` | Requirement implemented (see Part 0 of the Program Implementation Guide) |
+| `REQ-nn` | Requirement implemented (see [requirements.md](requirements.md)) |
 | `halt-ok` `pause-ok` | Allowed while the market is Halted / the program is Paused |
 
 **Conventions**: amounts u64 in USDC base units · rates u64 scaled 10⁴ per percent (1 bp = 100) · bps u16 · dates i64 Unix seconds · every PDA stores `bump` · all arithmetic checked · rounding only in `fra_math` (locks, commits, fees ceil; PnL truncates toward zero).

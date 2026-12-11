@@ -106,11 +106,13 @@ RFQ deals use a **co-signer**. The operator signs the trader's `open_position_si
 
 ## Documents
 
+- [Requirements v2](docs/requirements.md): use cases and REQ-01–86 with Given/When/Then tests.
 - [Implementation guide](docs/implementation.md): account cards, instruction cards, signers, errors.
+- [Segment A](docs/segment-a.md): Market & Reserve detail, signers, validation matrix, decisions.
 - [Testing](docs/testing.md): running the tests, the fixture API and the lifecycle steps.
 - [Toolchain](docs/toolchain.md): pinned versions, setup and the CI checks.
 - [Skeleton](docs/skeleton.md): what each file in the repo is, and what is still planned.
-- Program Implementation Guide (Segments A, B, C): requirements, shared state contract, instruction cards, traceability, per-segment implementation detail with flow diagrams for every instruction.
+- Program Implementation Guide (Segments A, B, C), PDF: the source of the pages above; Parts B and C and the flow diagrams are still only in the PDF.
 - Section 2: Process Log — first drafts, self-check, red-team decisions.
 - Meeting notes and decision matrix (14 decisions).
 

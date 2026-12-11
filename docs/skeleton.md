@@ -58,7 +58,9 @@ programs/saphire/tests/      LiteSVM tests against target/deploy/saphire.so (see
   unit/test_*.rs             one file per instruction or group
 
 docs/
+  requirements.md            Requirements v2: use cases, REQ-01–86
   implementation.md          account and instruction cards
+  segment-a.md               Segment A (Market & Reserve) guide
   testing.md                 running tests, fixture API, lifecycle steps
   toolchain.md               pinned versions and setup
   skeleton.md                this page

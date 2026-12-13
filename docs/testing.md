@@ -141,6 +141,8 @@ world.open_position(Side::PayFixed, n).expect("exactly at the limit is allowed")
 
 ## End-to-end lifecycle
 
+[lifecycle.md](lifecycle.md) describes the lifecycle these tests walk, and the devnet scenarios that cover the same steps.
+
 `unit/test_lifecycle_e2e.rs` walks the whole happy path with real instructions only, nothing installed except the USDC mint at `EXPECTED_MINT`:
 
 init_config → register_operator → create_market → fund_reserve 600,000 → publish_quote 4.05% ± 2 bp → admit_trader → init_trader_margin → deposit 50,000 → open_position pay-fixed 1,000,000 → clock to period_start → clock to period_end → publish_fixing 4.30% → settle_position (568.611111 to the trader) → withdraw_margin → withdraw_reserve.

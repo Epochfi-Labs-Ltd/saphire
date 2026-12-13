@@ -55,8 +55,8 @@ impl<'info> UnwindPosition<'info> {
     pub fn unwind_position(
         &mut self,
         program_id: &Pubkey,
+        now: i64,
     ) -> Result<()> {
-        let now = Clock::get()?.unix_timestamp;
         let position = &self.position;
 
         require!(position.status == PositionStatus::Open, ErrorCode::NotOpen);

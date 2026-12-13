@@ -83,8 +83,10 @@ pub struct ClosePosition<'info> {
 }
 
 impl<'info> ClosePosition<'info> {
-    pub fn close_position(&mut self) -> Result<()> {
-        let now = Clock::get()?.unix_timestamp;
+    pub fn close_position(
+        &mut self,
+        now: i64,
+    ) -> Result<()> {
         let position = &self.position;
 
         require!(position.status == PositionStatus::Open, ErrorCode::NotOpen);

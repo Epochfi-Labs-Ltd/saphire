@@ -120,7 +120,7 @@ fn test_fund_reserve_wrong_mint_fails() {
     let mut ctx = TestContext::new();
     let setup = setup_test_reserve(&mut ctx, 5_000_000_000);
 
-    // A different mint must fail the EXPECTED_MINT address constraint.
+    // A mint other than market.settlement_mint must fail.
     let wrong_mint = crate::fixtures::create_test_mint(&mut ctx);
 
     let ix = fund_reserve_instruction(ReserveInstructionArgs {
@@ -137,7 +137,7 @@ fn test_fund_reserve_wrong_mint_fails() {
 
     let result = ctx.send(&[ix], &[&setup.operator]);
 
-    crate::fixtures::assert_fails_with(result, "InvalidParams");
+    crate::fixtures::assert_fails_with(result, "WrongMint");
 
     assert_eq!(token_balance(&ctx, &setup.operator_ata), 5_000_000_000);
     assert_eq!(token_balance(&ctx, &setup.reserve_vault), 0);

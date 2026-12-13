@@ -11,6 +11,49 @@ settlement = N × (L − K) × τ        τ = actual days / 360
 ```
 capped at the losing side's locked amount. Pay-fixed gains when the fixing L ends above the agreed rate K; receive-fixed gains when it ends below.
 
+## Devnet deployment
+
+| | |
+| --- | --- |
+| **Devnet program ID** | [`2yiQybNFwRifs7H8U6Xz1j6vLybpH6UTbSFLtgCBJt81`](https://explorer.solana.com/address/2yiQybNFwRifs7H8U6Xz1j6vLybpH6UTbSFLtgCBJt81?cluster=devnet) |
+| Build | `cargo build-sbf --features devnet` (adds an admin-only clock offset so demos can reach period end; see [docs/devnet.md](docs/devnet.md)) |
+| Settlement mint | test USDC [`CWAvSkT5rw4tHEKC8wkwLgJDsXkpDvZQ5viHMg4wANKB`](https://explorer.solana.com/address/CWAvSkT5rw4tHEKC8wkwLgJDsXkpDvZQ5viHMg4wANKB?cluster=devnet) |
+| Market | SOFR / test USDC 3×6 (start +3 months, 3-month tenor), [`53e6SPaV…7Bnc`](https://explorer.solana.com/address/53e6SPaViWX4tbZk9XmeugYdVnXvD1zbH2q4EkSV7Bnc?cluster=devnet) |
+| IDL and client | [`idl/saphire-devnet.json`](idl/saphire-devnet.json), Codama client in [`clients/ts`](clients/ts) |
+| Latest run | [docs/devnet-report.md](docs/devnet-report.md): every account, transaction and check, with Explorer links |
+
+The localnet/default build keeps the program ID `F9VadtDtoBZcTn3DACUYAFQMrUYFe6BJp462ssLW1VaV` (see [docs/toolchain.md](docs/toolchain.md)).
+
+## Tests
+
+**On devnet.** `pnpm devnet e2e` runs seven scenarios against the deployed program: the full lifecycle with several traders, both quote sides with early closes, every RFQ refusal, operator reserve management, halt and pause, settlement caps, and admin flows. Each transaction is checked against hand-computed amounts or the expected error code, and the margin, reserve and open-interest invariants (REQ-76–80) are re-checked after every confirmed transaction. The run writes [docs/devnet-report.md](docs/devnet-report.md).
+
+![Devnet e2e passing](docs/images/devnet-e2e.png)
+
+**In LiteSVM.** 194 program tests (one file per instruction plus three lifecycle end-to-end tests that fast-forward the clock) and 43 `fra_math` tests, run in CI on every PR.
+
+![cargo test passing](docs/images/cargo-test.png)
+
+```sh
+cargo build-sbf && cargo test --workspace --locked             # LiteSVM, see docs/testing.md
+cd clients/ts && pnpm install && pnpm devnet e2e               # devnet, needs the keys in docs/devnet.md
+```
+
+## Implementation status
+
+The design below is the full v1. This is what the deployed program does today:
+
+| Area | Status |
+| --- | --- |
+| Config, operator allowlist, pause/resume | built, tested on devnet |
+| Market, reserve fund/withdraw, quote, halt/resume | built, tested on devnet |
+| Margin, open at quote, RFQ co-signed open, early close | built, tested on devnet |
+| Fixing, settlement with caps, unwind after grace | built, tested on devnet (per-period `publish_fixing`) |
+| Trader suspension, eligibility checks on open/deposit, quote epoch, quotes while halted (REQ-74) | backlog [#65](https://github.com/Epochfi-Labs-Ltd/saphire/issues/65) |
+| Operator offers (`post_offer`, `accept_offer`, `cancel_offer`) | backlog [#66](https://github.com/Epochfi-Labs-Ltd/saphire/issues/66) |
+| Daily SOFR prints and on-chain rate index | backlog [#67](https://github.com/Epochfi-Labs-Ltd/saphire/issues/67) (`fra_math::index` is built) |
+| Protocol fee on open, early-close fee | backlog [#52](https://github.com/Epochfi-Labs-Ltd/saphire/issues/52) |
+
 ## Roles
 
 | Role | Does | Does not |
@@ -76,7 +119,7 @@ Calendars are passed in, not owned by the crate. `WeekendOnly` is the default; a
 
 ## Order lifecycle
 
-There are three ways to open. A trader-initiated RFQ is negotiated off-chain and submitted in one transaction co-signed by the operator. An operator-initiated deal is posted on-chain as an Offer, and the trader accepts it in a second transaction. A program-priced open at the quote needs no RFQ. Once Open a deal is live and unamendable. Forward and Live are phases of one stored status, split by the clock at `period_start`.
+There are three ways to open. A trader-initiated RFQ is negotiated off-chain and submitted in one transaction co-signed by the operator. An operator-initiated deal is posted on-chain as an Offer, and the trader accepts it in a second transaction. A program-priced open at the quote needs no RFQ. Once Open a deal is live and unamendable. Forward and Live are phases of one stored status, split by the clock at `period_start`. [docs/lifecycle.md](docs/lifecycle.md) walks through it step by step with worked numbers.
 
 ![Order state machine](docs/diagrams/state-machine.svg)
 
@@ -108,9 +151,11 @@ RFQ deals use a **co-signer**. The operator signs the trader's `open_position_si
 
 - [Requirements v2](docs/requirements.md): use cases and REQ-01–86 with Given/When/Then tests.
 - [Implementation guide](docs/implementation.md): account cards, instruction cards, signers, errors.
+- [Lifecycle](docs/lifecycle.md): one FRA from setup to withdrawal, step by step, with signers, checks, worked numbers and where each step is tested.
 - [Segment A](docs/segment-a.md): Market & Reserve detail, signers, validation matrix, decisions.
 - [Testing](docs/testing.md): running the tests, the fixture API and the lifecycle steps.
 - [Toolchain](docs/toolchain.md): pinned versions, setup and the CI checks.
+- [Devnet](docs/devnet.md): devnet build, keys, deploy and the demo scripts. Latest run: [devnet report](docs/devnet-report.md).
 - [Skeleton](docs/skeleton.md): what each file in the repo is, and what is still planned.
 - Program Implementation Guide (Segments A, B, C), PDF: the source of the pages above; Parts B and C and the flow diagrams are still only in the PDF.
 - Section 2: Process Log — first drafts, self-check, red-team decisions.
@@ -126,6 +171,7 @@ File by file in [docs/skeleton.md](docs/skeleton.md).
 programs/saphire/        Anchor program (segments A, B, C as modules)
 crates/fra_math/         shared pricing, date and rounding helpers
 programs/saphire/tests/  Rust LiteSVM tests and fixtures (see docs/testing.md)
+clients/ts/              Codama TypeScript client and devnet demo scripts (see docs/devnet.md)
 keeper/                  settle/unwind cron and SOFR fixing script (planned)
 docs/                    this README's diagrams and the markdown docs
 ```

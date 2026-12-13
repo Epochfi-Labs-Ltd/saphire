@@ -55,6 +55,7 @@ impl<'info> PublishQuote<'info> {
         half_spread_bps: u16,
         max_notional_at_quote: u64,
         bumps: PublishQuoteBumps,
+        now: i64,
     ) -> Result<()> {
         require!(
             half_spread_bps <= self.market.max_half_spread_bps,
@@ -66,7 +67,7 @@ impl<'info> PublishQuote<'info> {
         );
         require!(max_notional_at_quote > 0, ErrorCode::InvalidNotional);
 
-        let published_at = Clock::get()?.unix_timestamp;
+        let published_at = now;
 
         self.quote.set_inner(Quote {
             market: self.market.key(),

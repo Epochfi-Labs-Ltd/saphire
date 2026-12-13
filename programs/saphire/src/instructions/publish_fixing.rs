@@ -64,13 +64,14 @@ impl<'info> PublishFixing<'info> {
         rate: u64,
         source_hash: [u8; 32],
         bumps: PublishFixingBumps,
+        now: i64,
     ) -> Result<()> {
         require!(
             period_start > 0 && period_start < period_end,
             ErrorCode::InvalidParams
         );
 
-        let published_at = Clock::get()?.unix_timestamp;
+        let published_at = now;
         require!(published_at >= period_end, ErrorCode::PeriodNotEnded);
         require!(
             rate > 0 && rate <= self.config.rate_ceiling,

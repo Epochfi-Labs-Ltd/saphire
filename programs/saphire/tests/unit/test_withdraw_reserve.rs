@@ -1,10 +1,12 @@
 use {
     crate::fixtures::{
-        create_test_mint, deactivate_operator_instruction, send_fund_reserve,
-        send_withdraw_reserve, set_reserve_committed, setup_test_reserve, token_balance,
-        withdraw_reserve_instruction, ReserveInstructionArgs, ReserveSetup, TestContext,
+        create_test_mint, deactivate_operator_instruction, fund_token_account, operator_pda,
+        register_operator_instruction, send_fund_reserve, send_withdraw_reserve,
+        set_reserve_committed, setup_test_reserve, token_balance, withdraw_reserve_instruction,
+        ReserveInstructionArgs, ReserveSetup, TestContext,
     },
     saphire::state::Reserve,
+    solana_keypair::Keypair,
     solana_signer::Signer,
 };
 
@@ -233,7 +235,7 @@ fn test_withdraw_reserve_missing_operator_signature_fails() {
 fn test_withdraw_reserve_wrong_mint_fails() {
     let (mut ctx, setup) = setup_funded_reserve();
 
-    // Create a different mint. WithdrawReserve requires EXPECTED_MINT.
+    // A mint other than market.settlement_mint must fail.
     let wrong_mint = create_test_mint(&mut ctx);
 
     let ix = withdraw_reserve_instruction(ReserveInstructionArgs {
@@ -250,7 +252,7 @@ fn test_withdraw_reserve_wrong_mint_fails() {
 
     let result = ctx.send(&[ix], &[&setup.operator]);
 
-    crate::fixtures::assert_fails_with(result, "InvalidParams");
+    crate::fixtures::assert_fails_with(result, "WrongMint");
 
     assert_eq!(
         token_balance(&ctx, &setup.reserve_vault),
@@ -260,4 +262,43 @@ fn test_withdraw_reserve_wrong_mint_fails() {
     let reserve: Reserve = ctx.fetch(&setup.reserve);
 
     assert_eq!(reserve.balance, INITIAL_RESERVE_FUNDING);
+}
+
+#[test]
+fn test_withdraw_reserve_other_operator_fails() {
+    let (mut ctx, setup) = setup_funded_reserve();
+
+    let intruder = Keypair::new();
+    ctx.svm.airdrop(&intruder.pubkey(), 1_000_000_000).unwrap();
+    let (intruder_pda, _) = operator_pda(&ctx.program_id, &intruder.pubkey());
+    let register_ix = register_operator_instruction(
+        &ctx,
+        &setup.admin.pubkey(),
+        &intruder.pubkey(),
+        &setup.config,
+        &intruder_pda,
+    );
+    ctx.send(&[register_ix], &[&setup.admin, &intruder])
+        .expect("register intruder");
+    let intruder_ata = fund_token_account(&mut ctx, &setup.mint, &intruder.pubkey(), 0);
+
+    let ix = withdraw_reserve_instruction(ReserveInstructionArgs {
+        program_id: ctx.program_id,
+        operator: intruder.pubkey(),
+        operator_pda: intruder_pda,
+        market: setup.market,
+        reserve: setup.reserve,
+        settlement_mint: setup.mint,
+        reserve_vault: setup.reserve_vault,
+        operator_ata: intruder_ata,
+        amount: WITHDRAW_AMOUNT,
+    });
+
+    let result = ctx.send(&[ix], &[&intruder]);
+
+    crate::fixtures::assert_fails_with(result, "NotOperator");
+    assert_eq!(
+        token_balance(&ctx, &setup.reserve_vault),
+        INITIAL_RESERVE_FUNDING
+    );
 }

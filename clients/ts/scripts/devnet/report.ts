@@ -78,7 +78,7 @@ export async function writeReport(run: Run): Promise<string> {
   const out = (s = "") => L.push(s);
 
   const passed = run.scenarios.filter((r) => r.passed).length;
-  const txs = [...run.setupSteps, ...run.scenarios.flatMap((r) => r.steps)];
+  const txs = [...run.setupSteps, ...run.scenarios.flatMap((r) => [...r.steps, ...r.resetSteps])];
   const ok = txs.filter((s) => s.signature).length;
   const refusals = txs.filter((s) => s.error && s.note?.startsWith("refused as expected")).length;
   const checks = run.scenarios.reduce((n, r) => n + r.checks.length, 0);
@@ -203,6 +203,12 @@ export async function writeReport(run: Run): Promise<string> {
       out();
     }
     stepTable(out, r.steps);
+    if (r.resetSteps.length) {
+      out();
+      out("Reset for the next scenario:");
+      out();
+      stepTable(out, r.resetSteps);
+    }
   }
   out();
 

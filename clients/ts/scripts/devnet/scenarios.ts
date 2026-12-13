@@ -496,6 +496,7 @@ export type ScenarioResult = {
   passed: boolean;
   error?: string;
   steps: Step[];
+  resetSteps: Step[];
   checks: Check[];
   positions: { label: string; address: Address; data: Position; trader: string }[];
 };

@@ -54,6 +54,8 @@ export async function e2e(only?: string[]) {
       console.log(`   FAILED: ${error}`);
     }
     hooks.afterSend = undefined;
+    const steps = journal.slice(from);
+    const resetFrom = journal.length;
     try {
       await restoreDefaults();
     } catch (e) {
@@ -69,7 +71,8 @@ export async function e2e(only?: string[]) {
       description: scenario.description,
       passed: !error && ctx.checks.every((c) => c.ok),
       error,
-      steps: journal.slice(from),
+      steps,
+      resetSteps: journal.slice(resetFrom),
       checks: ctx.checks,
       positions: await finalPositions(ctx),
     });

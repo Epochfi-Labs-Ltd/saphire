@@ -1,0 +1,36 @@
+{
+  "cluster": "devnet",
+  "programId": "2yiQybNFwRifs7H8U6Xz1j6vLybpH6UTbSFLtgCBJt81",
+  "usdcMint": "CWAvSkT5rw4tHEKC8wkwLgJDsXkpDvZQ5viHMg4wANKB",
+  "admin": "Ekhns2fspJgiq2FBbvHLBJQ6FEQi3ACVv3HuzA1ksRBw",
+  "operator": "Hi6pxmCxkhByiehih9MEtPUcE5BDJhJTg3X9e7FWnDY5",
+  "traders": {
+    "trader-1": "7hrGsDbTReDQRjkyN8eFXXbkBi9VYcn4vkBWGiGDKNFC",
+    "trader-2": "FB42rQeeNheVBpxz3SP2foLpaiFVz1b99RPnDC5HSxTB",
+    "trader-3": "afJwmxMETGVFUHjeLCKDKNXPQFxMti2saLzGcDbPyPd"
+  },
+  "config": "2humkNep1UiAkaewTGmrDvT7BnzciGS9xoDgZErfHWyC",
+  "operatorPda": "7cWrwPMgNNMmZ7P4n5bQ9aqhJ8eEvKwbjhMDVg7sw1eK",
+  "market": "53e6SPaViWX4tbZk9XmeugYdVnXvD1zbH2q4EkSV7Bnc",
+  "reserve": "J7Md39Q7zThF69JjpDm4E6A9cdV4d8hsiAyGAZMD4Ck8",
+  "reserveVault": "Bd5rsZhbL6kGYgayWoCqaUiZ4CNFr6rnJTGC4ovM5Th8",
+  "quote": "3bJJmVMjcg7CNjRq5y6TG2GQBN1GYdq66SYV6Zv81TAE",
+  "devClock": "2CDhL4HF22BDfBDYtLw9DyMGZ5DamwRzTQcqVJuQ7Zt5",
+  "margins": {
+    "trader-1": {
+      "traderMargin": "6SVP7R8webbVnVtpARYkJwwPWe2LvT4WLfq7EtEXiNSc",
+      "marginVault": "GaH9GomAPiXbK7LE6NduWbRqJVq3pPhUJgsvhQaFC8k6",
+      "wallet": "2qWywYzuMdHjPzcw8qoKs6psTHxub1FxGYr76UvqqvEE"
+    },
+    "trader-2": {
+      "traderMargin": "AVqMFZ7S2iJFqvTXimdHUPZ9GHomjGtfcVNhpkpJiGL8",
+      "marginVault": "7HorQGCd8bWWpT1hT7eZLYEGKoWKKxTVkuSYRxAZEhaR",
+      "wallet": "3Pe9mUKywXv4frscjBZb3KPNngTZx3pimMuW4qFBKRZN"
+    },
+    "trader-3": {
+      "traderMargin": "HLDEFYHGTKGhAs5CHN1yBtEkgd6dqr8vDGSiSXU5Gq9e",
+      "marginVault": "7q6gpSfo9hV7avhsAZjLXqbX6LkycN3Me5cGNUuU8o4r",
+      "wallet": "6GXTQGsULa9BvybbZULHtrDoy8Rvd2sy4PZQj9Dcfw2n"
+    }
+  }
+}

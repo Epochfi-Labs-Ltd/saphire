@@ -10,6 +10,7 @@ Every version is pinned in a file in the repo. This page lists them and says whe
 | LiteSVM | `litesvm` 0.18.2, `litesvm-token` 0.18.3 | `programs/saphire/Cargo.toml` `[dev-dependencies]` |
 | proptest | 1.12.0 | `crates/fra_math/Cargo.toml` |
 | Rust edition | 2021 | `Cargo.toml` `[workspace.package]` |
+| Node, pnpm (devnet client only) | Node 20+, pnpm; `@solana/kit` 8, Codama 1 | `clients/ts/package.json`, `clients/ts/pnpm-lock.yaml` |
 
 Release builds set `overflow-checks = true`, `lto = "fat"`, `codegen-units = 1` (`Cargo.toml` `[profile.release]`).
 
@@ -35,8 +36,8 @@ cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked
 ```
 
-`rustfmt.toml` and `clippy.toml` at the repo root hold the lint and format settings. `Anchor.toml` sets `skip_local_validator = true`: there is no local validator and no TypeScript tests.
+`rustfmt.toml` and `clippy.toml` at the repo root hold the lint and format settings. `Anchor.toml` sets `skip_local_validator = true`: there is no local validator. The TypeScript in `clients/ts` is the devnet client and scripts, not tests run by CI.
 
 ## Program id
 
-`F9VadtDtoBZcTn3DACUYAFQMrUYFe6BJp462ssLW1VaV` (`declare_id!` in `programs/saphire/src/lib.rs`, `Anchor.toml` `[programs.localnet]`). Change both together.
+`F9VadtDtoBZcTn3DACUYAFQMrUYFe6BJp462ssLW1VaV` (`declare_id!` in `programs/saphire/src/lib.rs`, `Anchor.toml` `[programs.localnet]`). Change both together. The devnet build (`--features devnet`) uses `2yiQybNFwRifs7H8U6Xz1j6vLybpH6UTbSFLtgCBJt81` (see [devnet.md](devnet.md)).

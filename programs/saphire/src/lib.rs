@@ -10,7 +10,14 @@ use anchor_lang::prelude::*;
 
 pub use instructions::*;
 
+#[cfg(feature = "devnet")]
+pub use clock::*;
+
+#[cfg(not(feature = "devnet"))]
 declare_id!("F9VadtDtoBZcTn3DACUYAFQMrUYFe6BJp462ssLW1VaV");
+
+#[cfg(feature = "devnet")]
+declare_id!("2yiQybNFwRifs7H8U6Xz1j6vLybpH6UTbSFLtgCBJt81");
 
 #[program]
 pub mod saphire {
@@ -161,5 +168,13 @@ pub mod saphire {
         let now = clock::now(ctx.remaining_accounts)?;
         ctx.accounts
             .publish_fixing(period_start, period_end, rate, source_hash, ctx.bumps, now)
+    }
+
+    #[cfg(feature = "devnet")]
+    pub fn set_clock_offset(
+        ctx: Context<SetClockOffset>,
+        offset_secs: i64,
+    ) -> Result<()> {
+        ctx.accounts.set_clock_offset(offset_secs, ctx.bumps)
     }
 }

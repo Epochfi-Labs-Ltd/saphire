@@ -119,7 +119,7 @@ Calendars are passed in, not owned by the crate. `WeekendOnly` is the default; a
 
 ## Order lifecycle
 
-There are three ways to open. A trader-initiated RFQ is negotiated off-chain and submitted in one transaction co-signed by the operator. An operator-initiated deal is posted on-chain as an Offer, and the trader accepts it in a second transaction. A program-priced open at the quote needs no RFQ. Once Open a deal is live and unamendable. Forward and Live are phases of one stored status, split by the clock at `period_start`.
+There are three ways to open. A trader-initiated RFQ is negotiated off-chain and submitted in one transaction co-signed by the operator. An operator-initiated deal is posted on-chain as an Offer, and the trader accepts it in a second transaction. A program-priced open at the quote needs no RFQ. Once Open a deal is live and unamendable. Forward and Live are phases of one stored status, split by the clock at `period_start`. [docs/lifecycle.md](docs/lifecycle.md) walks through it step by step with worked numbers.
 
 ![Order state machine](docs/diagrams/state-machine.svg)
 
@@ -151,6 +151,7 @@ RFQ deals use a **co-signer**. The operator signs the trader's `open_position_si
 
 - [Requirements v2](docs/requirements.md): use cases and REQ-01–86 with Given/When/Then tests.
 - [Implementation guide](docs/implementation.md): account cards, instruction cards, signers, errors.
+- [Lifecycle](docs/lifecycle.md): one FRA from setup to withdrawal, step by step, with signers, checks, worked numbers and where each step is tested.
 - [Segment A](docs/segment-a.md): Market & Reserve detail, signers, validation matrix, decisions.
 - [Testing](docs/testing.md): running the tests, the fixture API and the lifecycle steps.
 - [Toolchain](docs/toolchain.md): pinned versions, setup and the CI checks.

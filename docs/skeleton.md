@@ -68,6 +68,7 @@ clients/ts/                  TypeScript client and devnet scripts (see devnet.md
 docs/
   requirements.md            Requirements v2: use cases, REQ-01–86
   implementation.md          account and instruction cards
+  lifecycle.md               one FRA from setup to withdrawal, with worked numbers
   segment-a.md               Segment A (Market & Reserve) guide
   testing.md                 running tests, fixture API, lifecycle steps
   toolchain.md               pinned versions and setup

@@ -81,9 +81,8 @@ impl<'info> OpenPositionSigned<'info> {
         &mut self,
         deal: DealTerms,
         bumps: OpenPositionSignedBumps,
+        now: i64,
     ) -> Result<()> {
-        let now = Clock::get()?.unix_timestamp;
-
         require!(now < deal.expires_at, ErrorCode::OfferExpired);
         require!(now < deal.period_start, ErrorCode::PeriodStarted);
         let period = derive_period(

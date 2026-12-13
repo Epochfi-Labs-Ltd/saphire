@@ -1,3 +1,4 @@
+pub mod clock;
 pub mod constants;
 pub mod error;
 pub mod events;
@@ -73,26 +74,31 @@ pub mod saphire {
         side: Side,
         notional: u64,
     ) -> Result<()> {
-        ctx.accounts.open_position(side, notional, ctx.bumps)
+        let now = clock::now(ctx.remaining_accounts)?;
+        ctx.accounts.open_position(side, notional, ctx.bumps, now)
     }
 
     pub fn open_position_signed(
         ctx: Context<OpenPositionSigned>,
         deal: DealTerms,
     ) -> Result<()> {
-        ctx.accounts.open_position_signed(deal, ctx.bumps)
+        let now = clock::now(ctx.remaining_accounts)?;
+        ctx.accounts.open_position_signed(deal, ctx.bumps, now)
     }
 
     pub fn close_position(ctx: Context<ClosePosition>) -> Result<()> {
-        ctx.accounts.close_position()
+        let now = clock::now(ctx.remaining_accounts)?;
+        ctx.accounts.close_position(now)
     }
 
     pub fn settle_position(ctx: Context<SettlePosition>) -> Result<()> {
-        ctx.accounts.settle_position()
+        let now = clock::now(ctx.remaining_accounts)?;
+        ctx.accounts.settle_position(now)
     }
 
     pub fn unwind_position(ctx: Context<UnwindPosition>) -> Result<()> {
-        ctx.accounts.unwind_position(ctx.program_id)
+        let now = clock::now(ctx.remaining_accounts)?;
+        ctx.accounts.unwind_position(ctx.program_id, now)
     }
 
     pub fn fund_reserve(
@@ -119,8 +125,14 @@ pub mod saphire {
         half_spread_bps: u16,
         max_notional_at_quote: u64,
     ) -> Result<()> {
-        ctx.accounts
-            .publish_quote(fixed_mid, half_spread_bps, max_notional_at_quote, ctx.bumps)
+        let now = clock::now(ctx.remaining_accounts)?;
+        ctx.accounts.publish_quote(
+            fixed_mid,
+            half_spread_bps,
+            max_notional_at_quote,
+            ctx.bumps,
+            now,
+        )
     }
 
     pub fn halt_market(ctx: Context<HaltMarket>) -> Result<()> {
@@ -146,7 +158,8 @@ pub mod saphire {
         rate: u64,
         source_hash: [u8; 32],
     ) -> Result<()> {
+        let now = clock::now(ctx.remaining_accounts)?;
         ctx.accounts
-            .publish_fixing(period_start, period_end, rate, source_hash, ctx.bumps)
+            .publish_fixing(period_start, period_end, rate, source_hash, ctx.bumps, now)
     }
 }

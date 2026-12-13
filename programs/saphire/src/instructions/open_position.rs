@@ -77,9 +77,8 @@ impl<'info> OpenPosition<'info> {
         side: Side,
         notional: u64,
         bumps: OpenPositionBumps,
+        now: i64,
     ) -> Result<()> {
-        let now = Clock::get()?.unix_timestamp;
-
         require_open_for_trading(&self.config, &self.market)?;
 
         let quote = &self.quote;

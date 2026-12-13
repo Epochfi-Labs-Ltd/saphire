@@ -20,6 +20,10 @@ build/
 .env.*
 !.env.example
 
+# Keypairs and private notes
+*keypair*.json
+reflection/
+
 # OS / editor
 .DS_Store
 .idea/

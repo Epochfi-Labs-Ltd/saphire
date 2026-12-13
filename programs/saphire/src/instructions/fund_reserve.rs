@@ -5,8 +5,6 @@ use anchor_spl::token_interface::{
     transfer_checked, Mint, TokenAccount, TokenInterface, TransferChecked,
 };
 
-pub const EXPECTED_MINT: Pubkey = pubkey!("EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v");
-
 #[derive(Accounts)]
 pub struct FundReserve<'info> {
     #[account(mut)]
@@ -16,6 +14,7 @@ pub struct FundReserve<'info> {
         bump = operator_pda.bump
     )]
     pub operator_pda: Account<'info, OperatorData>,
+    #[account(constraint = market.operator == operator.key() @ ErrorCode::NotOperator)]
     pub market: Account<'info, Market>,
     #[account(
         mut,
@@ -24,7 +23,7 @@ pub struct FundReserve<'info> {
     )]
     pub reserve: Account<'info, Reserve>,
     #[account(
-        address = EXPECTED_MINT @ ErrorCode::InvalidParams
+        address = market.settlement_mint @ ErrorCode::WrongMint
     )]
     pub settlement_mint: InterfaceAccount<'info, Mint>,
     #[account(

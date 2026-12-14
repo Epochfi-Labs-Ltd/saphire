@@ -84,10 +84,34 @@ export const USDC = 1_000_000n;
 export const RATE_SCALE = 1_000_000;
 export const DAY = 86_400;
 
+export const DEFAULT_MARKET = "3x6";
+const shape = { startOffsetMonths: 3, tenorMonths: 3 };
+
+export function parseMarket(name: string): { startOffsetMonths: number; tenorMonths: number } {
+  const m = /^(\d+)x(\d+)$/i.exec(name.trim());
+  if (!m) throw new Error(`market ${name}: use start x end in months, e.g. 3x6, 3x9, 6x12`);
+  const start = Number(m[1]);
+  const end = Number(m[2]);
+  if (start < 1 || end <= start || end > 60) throw new Error(`market ${name}: need 1 <= start < end <= 60 months`);
+  return { startOffsetMonths: start, tenorMonths: end - start };
+}
+
+export function selectMarket(name: string) {
+  Object.assign(shape, parseMarket(name));
+}
+
+export function marketName(): string {
+  return `${shape.startOffsetMonths}x${shape.startOffsetMonths + shape.tenorMonths}`;
+}
+
 export const MARKET = {
   benchmarkId: 1,
-  startOffsetMonths: 3,
-  tenorMonths: 3,
+  get startOffsetMonths() {
+    return shape.startOffsetMonths;
+  },
+  get tenorMonths() {
+    return shape.tenorMonths;
+  },
   dayCountBasis: 360,
   businessDayConvention: 1,
   initialMarginBps: 200,
@@ -130,11 +154,28 @@ export type Deployment = {
   quote: Address;
   devClock: Address;
   margins: Record<string, { traderMargin: Address; marginVault: Address; wallet: Address }>;
+  markets?: Record<string, MarketEntry>;
 };
 
+export type MarketEntry = Pick<Deployment, "market" | "reserve" | "reserveVault" | "quote" | "margins">;
+
+export function readDeploymentFile(): Deployment | undefined {
+  return existsSync(DEPLOYMENT_FILE) ? JSON.parse(readFileSync(DEPLOYMENT_FILE, "utf8")) : undefined;
+}
+
 export function readDeployment(): Deployment {
-  if (!existsSync(DEPLOYMENT_FILE)) throw new Error("no deployment.json: run `pnpm devnet setup` first");
-  return JSON.parse(readFileSync(DEPLOYMENT_FILE, "utf8"));
+  const d = readDeploymentFile();
+  if (!d) throw new Error("no deployment.json: run `pnpm devnet setup` first");
+  const name = marketName();
+  if (name === DEFAULT_MARKET) return d;
+  const entry = d.markets?.[name];
+  if (!entry) throw new Error(`market ${name} isn't set up yet`);
+  return { ...d, ...entry };
+}
+
+export function knownMarkets(): string[] {
+  const d = readDeploymentFile();
+  return d ? [DEFAULT_MARKET, ...Object.keys(d.markets ?? {})] : [DEFAULT_MARKET];
 }
 
 export function writeDeployment(d: Deployment) {

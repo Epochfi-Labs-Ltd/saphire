@@ -72,6 +72,10 @@ import {
   usdc,
   withClock,
   writeDeployment,
+  readDeploymentFile,
+  marketName,
+  DEFAULT_MARKET,
+  type MarketEntry,
   type Deployment,
 } from "./lib.js";
 
@@ -171,7 +175,7 @@ export async function setup(): Promise<Deployment> {
   const { now } = await programNow();
   if (!(await accountExists(market))) {
     await send(
-      "operator: create_market SOFR/tUSDC 3x6",
+      `operator: create_market SOFR/tUSDC ${marketName()}`,
       [
         await getCreateMarketInstructionAsync({
           operator,
@@ -240,16 +244,26 @@ export async function setup(): Promise<Deployment> {
     margins[name] = { traderMargin, marginVault: margin.data.vault, wallet: traderWallet };
   }
 
-  const d: Deployment = {
-    ...(await partial(a)),
-    config,
-    operatorPda,
+  const entry: MarketEntry = {
     market,
     reserve,
     reserveVault: reserveState.data.vault,
     quote: (await findQuotePda({ market }))[0],
-    devClock: await devClockAddress(),
     margins,
+  };
+  const existing = readDeploymentFile();
+  if (marketName() !== DEFAULT_MARKET) {
+    if (!existing) throw new Error(`run setup for ${DEFAULT_MARKET} first`);
+    writeDeployment({ ...existing, markets: { ...existing.markets, [marketName()]: entry } });
+    return readDeployment();
+  }
+  const d: Deployment = {
+    ...(await partial(a)),
+    config,
+    operatorPda,
+    ...entry,
+    devClock: await devClockAddress(),
+    ...(existing?.markets ? { markets: existing.markets } : {}),
   };
   writeDeployment(d);
   return d;
@@ -517,7 +531,7 @@ export async function status() {
   ]);
   console.log(`program ${d.programId} on ${d.cluster}`);
   console.log(`clock   real ${dateTime(real)} | offset ${(offset / DAY).toFixed(2)} days | program ${dateTime(now)}`);
-  console.log(`market  ${d.market} 3x6 | open interest ${usdc(market.data.openInterest)} | positions ${market.data.positionCount}`);
+  console.log(`market  ${d.market} ${marketName()} | open interest ${usdc(market.data.openInterest)} | positions ${market.data.positionCount}`);
   console.log(`reserve balance ${usdc(reserve.data.balance)} | committed ${usdc(reserve.data.committed)}`);
   if (quote.exists) {
     console.log(

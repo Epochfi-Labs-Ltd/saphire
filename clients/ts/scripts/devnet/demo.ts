@@ -32,6 +32,7 @@ import {
 import {
   fetchMarket,
   fetchMaybeFixing,
+  fetchMaybeQuote,
   fetchPosition,
   fetchReserve,
   fetchTraderMargin,
@@ -45,6 +46,7 @@ import {
   openSignedIx,
   positionContext,
   publishFixing,
+  publishQuote,
   setClock,
   settleIx,
   setup,
@@ -57,7 +59,12 @@ import {
 import {
   confirm,
   date,
+  DEFAULT_MARKET,
+  derivePeriod,
   errorCode,
+  knownMarkets,
+  marketName,
+  selectMarket,
   DAY,
   dateTime,
   explorer,
@@ -82,24 +89,56 @@ const HISTORY = join(KEYS_DIR, "history");
 const SINCE = join(KEYS_DIR, "pnl-since.json");
 
 type Since = { fromNonce: number; setAt: string };
-const readSince = (): Since | undefined => (existsSync(SINCE) ? (JSON.parse(readFileSync(SINCE, "utf8")) as Since) : undefined);
+
+function sinceFile(): Record<string, Since> {
+  if (!existsSync(SINCE)) return {};
+  const raw = JSON.parse(readFileSync(SINCE, "utf8"));
+  return "fromNonce" in raw ? { [DEFAULT_MARKET]: raw as Since } : (raw as Record<string, Since>);
+}
+
+const readSince = (): Since | undefined => sinceFile()[marketName()];
 
 async function since(arg?: string) {
+  const all = sinceFile();
   if (arg === "now") {
     const market = await fetchMarket(rpc, readDeployment().market);
-    const v: Since = { fromNonce: Number(market.data.positionCount), setAt: new Date().toISOString() };
-    writeFileSync(SINCE, JSON.stringify(v, null, 2));
+    all[marketName()] = { fromNonce: Number(market.data.positionCount), setAt: new Date().toISOString() };
+    writeFileSync(SINCE, JSON.stringify(all, null, 2));
   } else if (arg === "clear") {
-    if (existsSync(SINCE)) rmSync(SINCE);
+    delete all[marketName()];
+    writeFileSync(SINCE, JSON.stringify(all, null, 2));
   } else if (arg) {
     throw new Error("since, since now, or since clear");
   }
   const v = readSince();
   console.log(
     v
-      ? `positions and realised PnL count from position #${v.fromNonce}, set ${v.setAt.slice(0, 16).replace("T", " ")} UTC (--all shows everything)`
-      : "positions and realised PnL count from the first position",
+      ? `${marketName()}: positions and realised PnL count from position #${v.fromNonce}, set ${v.setAt.slice(0, 16).replace("T", " ")} UTC (--all shows everything)`
+      : `${marketName()}: positions and realised PnL count from the first position`,
   );
+}
+
+let sessionMarket = DEFAULT_MARKET;
+
+async function ensureMarket(name: string) {
+  selectMarket(name);
+  if (knownMarkets().includes(marketName())) return;
+  heading(`Market ${marketName()} isn't on devnet yet: creating and funding it`);
+  await setup();
+  const a = await actors();
+  for (const [n, t] of Object.entries(a.traders)) await ensureNonce(t, n);
+  await since("now");
+}
+
+async function allPositions(): Promise<{ market: string; p: PositionRow }[]> {
+  const keep = marketName();
+  const out: { market: string; p: PositionRow }[] = [];
+  for (const name of knownMarkets()) {
+    selectMarket(name);
+    for (const p of await listPositions(readDeployment().market)) out.push({ market: name, p });
+  }
+  selectMarket(keep);
+  return out;
 }
 let prompt: Interface | undefined;
 const color = !process.env.NO_COLOR && process.stdout.isTTY;
@@ -142,8 +181,9 @@ async function view() {
   const market = await fetchMarket(rpc, d.market);
   const b = await balances();
   const m = market.data;
-  heading("Market");
-  row("FRA", `SOFR ${m.startOffsetMonths}x${m.startOffsetMonths + m.tenorMonths} on test USDC (ACT/360)`);
+  heading(`Market ${marketName()}`);
+  row("FRA", `SOFR ${m.startOffsetMonths}x${m.startOffsetMonths + m.tenorMonths} on test USDC (ACT/360): starts ${m.startOffsetMonths} months after trade, runs ${m.tenorMonths} months`);
+  row("markets on devnet", `${knownMarkets().join(", ")}  ${dim("(choose with --market, or market 6x12 in the prompt)")}`);
   row("address", d.market);
   row("operator", d.operator);
   row("margin / commit", `${m.initialMarginBps / 100}% trader margin, ${m.operatorCommitBps / 100}% operator commit`);
@@ -208,7 +248,7 @@ async function viewOperator(everything: boolean) {
   const market = await fetchMarket(rpc, d.market);
   const reserve = (await fetchReserve(rpc, d.reserve)).data;
   const walletAta = await wallet(d.operator, d.usdcMint);
-  heading("Operator");
+  heading(`Operator  (market ${marketName()})`);
   row("public key", d.operator);
   row("SOL", await sol(d.operator));
   row("USDC wallet", `${usdc(await tokenBalance(walletAta))}  ${dim(walletAta)}`);
@@ -231,7 +271,7 @@ async function viewTrader(ref: string, everything: boolean) {
   if (!key || !m) throw new Error(`unknown trader ${ref}: use 1, 2 or 3`);
   const { now } = await programNow();
   const margin = (await fetchTraderMargin(rpc, m.traderMargin)).data;
-  heading(`Trader ${name}`);
+  heading(`Trader ${name}  (market ${marketName()})`);
   row("public key", key);
   row("SOL", await sol(key));
   row("USDC wallet", `${usdc(await tokenBalance(m.wallet))}  ${dim(m.wallet)}`);
@@ -244,7 +284,7 @@ async function viewTrader(ref: string, everything: boolean) {
   positionTable((await listPositions(d.market)).filter((p) => p.data.trader === key), now, false, 1n, everything);
 }
 
-type Pending = { wire: string; nonceAccount: Address; nonce: string; position: Address; trader: string };
+type Pending = { wire: string; nonceAccount: Address; nonce: string; position: Address; trader: string; market?: string };
 
 const NONCE_SEED = "saphire-nonce";
 const NONCE_SPACE = 80n;
@@ -277,9 +317,80 @@ export async function ensureNonce(trader: KeyPairSigner, name: string): Promise<
   return address;
 }
 
-async function propose(o: { trader: string; side: Side; notional: bigint; rate: bigint; expires: number }) {
+type QuoteView = { mid: bigint; spreadBps: number; bid: bigint; ask: bigint; fresh: boolean; publishedAt: number; max: bigint };
+
+async function currentQuote(): Promise<QuoteView | undefined> {
+  const d = readDeployment();
+  const q = await fetchMaybeQuote(rpc, d.quote);
+  if (!q.exists) return undefined;
+  const m = (await fetchMarket(rpc, d.market)).data;
+  const { now } = await programNow();
+  const spread = BigInt(q.data.halfSpreadBps) * 100n;
+  return {
+    mid: q.data.fixedMid,
+    spreadBps: q.data.halfSpreadBps,
+    bid: q.data.fixedMid - spread,
+    ask: q.data.fixedMid + spread,
+    fresh: now - Number(q.data.publishedAt) <= m.quoteValiditySecs,
+    publishedAt: Number(q.data.publishedAt),
+    max: q.data.maxNotionalAtQuote,
+  };
+}
+
+const quotedPrice = (side: Side, q: QuoteView) => (side === Side.PayFixed ? q.ask : q.bid);
+const bp = (diff: bigint) => `${diff >= 0n ? "+" : ""}${(Number(diff) / 100).toFixed(1)} bp`;
+
+function versusQuote(side: Side, rate: bigint, q: QuoteView | undefined): string {
+  if (!q?.fresh) return dim("no fresh quote on this market: a negotiated rate");
+  const quoted = quotedPrice(side, q);
+  if (rate === quoted) return `the quoted ${sideName(side)} price (mid ${pct(q.mid)} ${side === Side.PayFixed ? "+" : "-"} ${q.spreadBps} bp)`;
+  const traderBetter = side === Side.PayFixed ? rate < quoted : rate > quoted;
+  return `${yellow("counter-proposal")}: ${bp(rate - quoted)} vs the quoted ${pct(quoted)}, ${traderBetter ? "better for the trader" : "better for the desk"}`;
+}
+
+async function markets() {
+  const { now } = await programNow();
+  const keep = marketName();
+  heading(`Markets quoted by the operator  (program clock ${dateTime(now)})`);
+  console.log(
+    dim(`  ${"market".padEnd(7)} ${"period if traded now".padEnd(26)} ${"days".padStart(4)} ${"mid".padStart(8)} ${"receive-fixed".padStart(13)} ${"pay-fixed".padStart(9)}  ${"quote".padEnd(7)} ${"max size".padStart(16)} ${"reserve free".padStart(16)}`),
+  );
+  for (const name of knownMarkets()) {
+    selectMarket(name);
+    const d = readDeployment();
+    const reserve = (await fetchReserve(rpc, d.reserve)).data;
+    const q = await currentQuote();
+    const { periodStart, periodEnd } = derivePeriod(now);
+    const days = Math.round((periodEnd - periodStart) / DAY);
+    const status = !q ? dim("none") : q.fresh ? green("fresh") : red("stale");
+    console.log(
+      `  ${bold(name.padEnd(7))} ${`${date(periodStart)} -> ${date(periodEnd)}`.padEnd(26)} ${String(days).padStart(4)} ${(q ? pct(q.mid) : "-").padStart(8)} ${(q ? pct(q.bid) : "-").padStart(13)} ${(q ? pct(q.ask) : "-").padStart(9)}  ${status.padEnd(color ? 16 : 7)} ${(q ? usdc(q.max) : "-").padStart(16)} ${usdc(reserve.balance - reserve.committed).padStart(16)}`,
+    );
+  }
+  selectMarket(keep);
+  console.log(dim(`\n  the trader pays fixed at the pay-fixed price and receives fixed at the receive-fixed price;`));
+  console.log(dim(`  propose --market <m> uses that price, or --rate <r> to counter-propose`));
+}
+
+async function quote(mid: bigint, spreadBps: number, max: bigint) {
+  heading(`Operator quotes ${marketName()}`);
+  await publishQuote(mid, spreadBps, max);
+}
+
+async function refreshQuotes() {
+  for (const name of knownMarkets()) {
+    selectMarket(name);
+    const q = await currentQuote();
+    if (q && !q.fresh) await publishQuote(q.mid, q.spreadBps, q.max);
+  }
+}
+
+async function propose(o: { trader: string; side: Side; notional: bigint; rate?: bigint; expires: number }) {
   const a = await actors();
-  const built = await openSignedIx({ trader: o.trader, side: o.side, notional: o.notional, rate: o.rate, expiresInSecs: o.expires });
+  const q = await currentQuote();
+  const rate = o.rate ?? (q?.fresh ? quotedPrice(o.side, q) : undefined);
+  if (rate === undefined) throw new Error(`no fresh quote on ${marketName()}: pass --rate, or have the operator quote (quote --market ${marketName()} --mid 4.10)`);
+  const built = await openSignedIx({ trader: o.trader, side: o.side, notional: o.notional, rate, expiresInSecs: o.expires });
   const trader = built.signer;
   const name = traderName(readDeployment(), trader.address);
   const nonceAccount = await ensureNonce(trader, name);
@@ -303,6 +414,7 @@ async function propose(o: { trader: string; side: Side; notional: bigint; rate: 
     nonce,
     position: built.position,
     trader: name,
+    market: marketName(),
   };
   writeFileSync(PENDING, JSON.stringify(pending, null, 2));
   const t = getOpenPositionSignedInstructionDataDecoder().decode(built.ix.data!);
@@ -312,7 +424,7 @@ async function propose(o: { trader: string; side: Side; notional: bigint; rate: 
   heading(`${name} signs the FRA`);
   row("side", sideName(o.side));
   row("notional", usdc(o.notional));
-  row("fixed rate (K)", pct(o.rate));
+  row("fixed rate (K)", `${pct(rate)}  ${versusQuote(o.side, rate, q)}`);
   row("FRA", `${m.startOffsetMonths}x${m.startOffsetMonths + m.tenorMonths}: starts ${m.startOffsetMonths} months after trade, runs ${m.tenorMonths} months`);
   row("period", `${date(t.periodStart)} -> ${date(t.periodEnd)}`);
   row("duration", `${days} days accrual (tau ${(days / 360).toFixed(6)}), starts in ${Math.round((Number(t.periodStart) - now) / DAY)} days`);
@@ -332,6 +444,7 @@ function readPending(): { pending: Pending; tx: Transaction } {
 async function cosign() {
   const a = await actors();
   const { pending, tx } = readPending();
+  selectMarket(pending.market ?? DEFAULT_MARKET);
   const message = decompileTransactionMessage(getCompiledTransactionMessageDecoder().decode(tx.messageBytes));
   const ix = message.instructions.find((i) => i.programAddress === PROGRAM);
   if (!ix?.data) throw new Error("proposal has no Saphire instruction");
@@ -343,6 +456,7 @@ async function cosign() {
   row("side", sideName(terms.side));
   row("notional", usdc(terms.notional));
   row("fixed rate (K)", pct(terms.fixedRate));
+  row("vs the desk's quote", versusQuote(terms.side, terms.fixedRate, await currentQuote()));
   row("period", `${date(terms.periodStart)} -> ${date(terms.periodEnd)}`);
   row("margin to lock", usdc((terms.notional * BigInt(market.data.initialMarginBps)) / 10_000n));
   row("reserve to commit", usdc((terms.notional * BigInt(market.data.operatorCommitBps)) / 10_000n));
@@ -495,18 +609,21 @@ async function withdraw(traderRef: string) {
   row("wallet", `${usdc(before.wallet)} -> ${usdc(after.wallet)}  (${signed(after.wallet - before.wallet)})`);
 }
 
-async function latestOpen(): Promise<Address> {
-  const open = (await listPositions(readDeployment().market)).filter((p) => p.data.status === 0);
-  if (!open.length) throw new Error("no open position");
-  return open.sort((x, y) => Number(y.data.tradeDate - x.data.tradeDate))[0].address;
-}
-
 async function resolve(ref?: string): Promise<Address> {
-  if (!ref) return latestOpen();
-  const [head, tail = ""] = ref.split(/…|\.\.\./);
-  const hits = (await listPositions(readDeployment().market)).map((p) => p.address).filter((a) => a.startsWith(head) && a.endsWith(tail));
-  if (hits.length !== 1) throw new Error(`${hits.length} positions match ${ref}`);
-  return hits[0];
+  const rows = await allPositions();
+  let hit: { market: string; p: PositionRow } | undefined;
+  if (!ref) {
+    const open = rows.filter((r) => r.p.data.status === 0).sort((x, y) => Number(y.p.data.tradeDate - x.p.data.tradeDate));
+    if (!open.length) throw new Error("no open position");
+    hit = open[0];
+  } else {
+    const [head, tail = ""] = ref.split(/…|\.\.\./);
+    const hits = rows.filter((r) => r.p.address.startsWith(head) && r.p.address.endsWith(tail));
+    if (hits.length !== 1) throw new Error(`${hits.length} positions match ${ref}`);
+    hit = hits[0];
+  }
+  selectMarket(hit.market);
+  return hit.p.address;
 }
 
 async function walk(o: Parameters<typeof propose>[0], rate: bigint, auto: boolean) {
@@ -516,13 +633,13 @@ async function walk(o: Parameters<typeof propose>[0], rate: bigint, auto: boolea
     await rl.question(dim(`\n>> ${next}  [enter]`));
   };
   try {
-    await pause("view the market, reserve and open positions");
-    await view();
+    await pause("the markets and the desk's quotes");
+    await markets();
     await pause(`${o.trader} signs the FRA`);
     await propose(o);
     await pause("operator co-signs and submits");
     await cosign();
-    const { position } = { position: await latestOpen() };
+    const position = await resolve();
     await pause("accrue to maturity");
     await accrue(position, "end");
     await pause("publish the fixing and settle");
@@ -536,7 +653,7 @@ async function walk(o: Parameters<typeof propose>[0], rate: bigint, auto: boolea
   }
 }
 
-const COMMANDS = ["view", "view operator", "view trader", "propose", "cosign", "deal", "accrue", "settle", "withdraw", "walk", "reset", "since", "clear", "help", "exit"];
+const COMMANDS = ["markets", "quote", "market", "view", "view operator", "view trader", "propose", "cosign", "deal", "accrue", "settle", "withdraw", "walk", "reset", "since", "clear", "help", "exit"];
 
 async function run(argv: string[]) {
   const [cmd, ...rest] = argv;
@@ -547,21 +664,28 @@ async function run(argv: string[]) {
       trader: { type: "string", default: "1" },
       side: { type: "string", default: "pay" },
       notional: { type: "string", default: "1000000" },
-      rate: { type: "string", default: "4.07" },
+      rate: { type: "string" },
+      mid: { type: "string" },
+      spread: { type: "string", default: "2" },
+      max: { type: "string", default: "5000000" },
       fixing: { type: "string", default: "4.30" },
       expires: { type: "string", default: "300" },
       to: { type: "string", default: "end" },
       days: { type: "string" },
       auto: { type: "boolean" },
       all: { type: "boolean" },
+      market: { type: "string" },
     },
   });
+  const chosen = values.market ?? sessionMarket;
+  if (["view", "propose", "withdraw", "since", "walk", "quote"].includes(cmd)) await ensureMarket(chosen);
+  else selectMarket(chosen);
   const trader = /^\d+$/.test(values.trader!) ? `trader-${values.trader}` : values.trader!;
   const terms = {
     trader,
     side: /^p/i.test(values.side!) ? Side.PayFixed : Side.ReceiveFixed,
     notional: parseUsdc(values.notional!),
-    rate: parseRate(values.rate!),
+    rate: values.rate ? parseRate(values.rate) : undefined,
     expires: Number(values.expires),
   };
   switch (cmd) {
@@ -573,12 +697,24 @@ async function run(argv: string[]) {
       return view();
     }
     case "reset": {
-      await setup();
+      await ensureMarket(chosen);
+      for (const name of knownMarkets()) {
+        selectMarket(name);
+        await setup();
+        await since("now");
+      }
+      await refreshQuotes();
       const a = await actors();
       for (const [name, t] of Object.entries(a.traders)) await ensureNonce(t, name);
-      await since("now");
+      selectMarket(chosen);
       return view();
     }
+    case "markets":
+      return markets();
+    case "quote":
+      if (!values.mid) throw new Error("quote --market 6x12 --mid 4.10 [--spread 2] [--max 5000000]");
+      await quote(parseRate(values.mid), Number(values.spread), parseUsdc(values.max!));
+      return markets();
     case "propose":
       return propose(terms);
     case "cosign":
@@ -593,6 +729,14 @@ async function run(argv: string[]) {
       return withdraw(trader);
     case "since":
       return since(positionals[0]);
+    case "market":
+      if (positionals[0]) {
+        await ensureMarket(positionals[0]);
+        sessionMarket = marketName();
+        if (!prompt) console.log(dim("  (one-off command: use --market on each command, or set it in the saphire> prompt)"));
+      }
+      console.log(`market ${bold(sessionMarket)}; on devnet: ${knownMarkets().join(", ")}`);
+      return;
     case "clear":
       process.stdout.write("\x1b[2J\x1b[3J\x1b[H");
       return;
@@ -600,14 +744,21 @@ async function run(argv: string[]) {
       return walk(terms, parseRate(values.fixing!), !!values.auto);
     default:
       if (cmd && cmd !== "help") console.log(red(`unknown command ${cmd}`));
-      console.log(`usage: saphire <command>, or saphire on its own for the saphire> prompt
+      console.log(`usage: saphire <command> [--market 6x12], or saphire on its own for the saphire> prompt
+
+  markets                                every market with the desk's quote: mid, receive-fixed and pay-fixed prices
+  quote --market 6x12 --mid 4.10 [--spread 2]
+                                         the operator publishes a quote for a market
+  market [6x12]                          show or choose the market (start x end in months: 3x6, 3x9, 6x12, ...);
+                                         a market that isn't on devnet yet is created and funded first
 
   view                                   market, operator reserve, trader margins, open positions
   view operator [--all]                  operator key, SOL, USDC wallet, reserve, every trader's positions
   view trader 1 [--all]                  trader key, SOL, USDC wallet, margin account, their positions
                                          (positions since the \`since\` mark, latest 10; --all for all time)
-  propose --trader 1 --side pay --notional 1000000 --rate 4.07
-                                         the trader signs the FRA; the transaction waits for the operator
+  propose --trader 1 --side pay --notional 1000000 [--rate 4.06]
+                                         the trader signs the FRA at the quoted price, or counter-proposes
+                                         with --rate; the transaction waits for the operator
   cosign                                 the operator checks the terms, co-signs and submits: the deal is Forward
   deal [position]                        one deal: terms, phase, accrual, locks (default: newest open deal)
   accrue [position] [--to start|mid|end | --days 30]
@@ -641,7 +792,7 @@ async function shell() {
   for (;;) {
     let line: string;
     try {
-      line = (await rl.question(`\n${bold(cyan("saphire>"))} `)).trim();
+      line = (await rl.question(`\n${bold(cyan(sessionMarket === DEFAULT_MARKET ? "saphire>" : `saphire ${sessionMarket}>`))} `)).trim();
     } catch {
       break;
     }

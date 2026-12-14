@@ -15,7 +15,6 @@
   "reserve": "J7Md39Q7zThF69JjpDm4E6A9cdV4d8hsiAyGAZMD4Ck8",
   "reserveVault": "Bd5rsZhbL6kGYgayWoCqaUiZ4CNFr6rnJTGC4ovM5Th8",
   "quote": "3bJJmVMjcg7CNjRq5y6TG2GQBN1GYdq66SYV6Zv81TAE",
-  "devClock": "2CDhL4HF22BDfBDYtLw9DyMGZ5DamwRzTQcqVJuQ7Zt5",
   "margins": {
     "trader-1": {
       "traderMargin": "6SVP7R8webbVnVtpARYkJwwPWe2LvT4WLfq7EtEXiNSc",
@@ -31,6 +30,32 @@
       "traderMargin": "HLDEFYHGTKGhAs5CHN1yBtEkgd6dqr8vDGSiSXU5Gq9e",
       "marginVault": "7q6gpSfo9hV7avhsAZjLXqbX6LkycN3Me5cGNUuU8o4r",
       "wallet": "6GXTQGsULa9BvybbZULHtrDoy8Rvd2sy4PZQj9Dcfw2n"
+    }
+  },
+  "devClock": "2CDhL4HF22BDfBDYtLw9DyMGZ5DamwRzTQcqVJuQ7Zt5",
+  "markets": {
+    "6x12": {
+      "market": "9xP8Mar1df1HHQaCRqmbuHnhBHogrdZduGvjwXAP6vB4",
+      "reserve": "D2v1E4UimdZ3yisPdB2nXRZLx7TH5mGaCU5QhB5mGxEj",
+      "reserveVault": "2JCY6rpuREBkuMrvEXziskghBSuruJqW3sUc5jCmhUFt",
+      "quote": "J2dDvZ29nBJFk8hMer4FzUJkhkmDzwi4dUKdzwWVQFBE",
+      "margins": {
+        "trader-1": {
+          "traderMargin": "AjaRjoQQ7Lqoa9dMnxHsn9DgqPp7TPYQyTUysTAhWwdE",
+          "marginVault": "9k5HLfwUxoxvuZTir4WnQNeX5ivBBjaW6R1m5SSQvyqv",
+          "wallet": "2qWywYzuMdHjPzcw8qoKs6psTHxub1FxGYr76UvqqvEE"
+        },
+        "trader-2": {
+          "traderMargin": "5ravYDdFBGczMMYphefHSjteA6rfSYdSH3MTx9duTpec",
+          "marginVault": "DFg4SPpmopuHfjFhTJizhuhHKVfZSd9HacDm9vBY1qNa",
+          "wallet": "3Pe9mUKywXv4frscjBZb3KPNngTZx3pimMuW4qFBKRZN"
+        },
+        "trader-3": {
+          "traderMargin": "xXwQHrsKqRv9yM3hp9X3hJbchFfNEgjNatV9qfQsN5r",
+          "marginVault": "5cDP67T4Wn5GzXHserQupzbkdpcFx2ADTyQkDjCKdq8F",
+          "wallet": "6GXTQGsULa9BvybbZULHtrDoy8Rvd2sy4PZQj9Dcfw2n"
+        }
+      }
     }
   }
 }

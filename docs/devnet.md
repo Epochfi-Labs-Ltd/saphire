@@ -88,12 +88,20 @@ pnpm install && pnpm link-cli     # links ~/.local/bin/saphire, which needs to b
 Run `saphire` on its own for a `saphire>` prompt with tab completion and history (up arrow), or run any command directly as `saphire view`. `pnpm demo <command>` does the same without linking.
 
 ```
+saphire> markets                      every market with the desk's quote: mid, receive-fixed and pay-fixed
+                                      prices, the period if traded now, max size, free reserve
+saphire> quote --market 6x12 --mid 4.15 --spread 3
+                                      the operator quotes a market
+saphire> market 6x12                  choose the market for this session (any start x end in months; a
+                                      market that isn't on devnet yet is created and funded first)
 saphire> view                         market, operator reserve, trader margins, open positions
 saphire> view operator                operator public key, SOL, USDC wallet, reserve vault, all positions
 saphire> view trader 1                 trader public key, SOL, USDC wallet, margin account, their positions
-saphire> propose --trader 1 --side pay --notional 1000000 --rate 4.07
-                                      the trader signs; the transaction waits for the operator
-saphire> cosign                       the operator reads the terms from the signed transaction,
+saphire> propose --trader 1 --side pay --notional 1000000 [--rate 4.16]
+                                      the trader signs at the quoted price, or counter-proposes with --rate;
+                                      the transaction waits for the operator
+saphire> cosign                       the operator reads the terms from the signed transaction, compares
+                                      them with its quote,
                                       co-signs and submits: the deal is Forward
 saphire> deal                         terms, phase, accrual progress, locks, PnL per 1 bp
 saphire> accrue                       program clock to maturity (period end): Matured, then the accrual
@@ -103,11 +111,14 @@ saphire> settle --fixing 4.30         operator publishes L for the period (ignor
                                       keeper settles, shows the transfer
                                       between the operator's reserve and the trader's margin
 saphire> withdraw --trader 1          margin to the trader's wallet
-saphire> reset                        between runs: tops margins and the reserve back up,
+saphire> reset                        between runs, on every market: tops margins and the reserve back up,
+                                      refreshes stale quotes,
                                       and the views count positions and PnL from here
 saphire> since now                    views count positions and realised PnL from here (since clear to undo)
 saphire> clear                        clear the screen (or ctrl+L)
 ```
+
+Every command takes `--market 6x12` to act on another market without changing the session's. Markets are named start x end in months from the trade date: 3x6 is a 3-month period starting in 3 months, 6x12 a 6-month period starting in 6 months. Each market has its own reserve, quote and trader margin accounts. `deal`, `accrue` and `settle` find the position's market themselves.
 
 `walk` runs the same steps, pausing for enter between each (`walk --auto` doesn't pause). The whole flow takes about 30 seconds on devnet.
 

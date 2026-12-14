@@ -96,9 +96,11 @@ saphire> propose --trader 1 --side pay --notional 1000000 --rate 4.07
 saphire> cosign                       the operator reads the terms from the signed transaction,
                                       co-signs and submits: the deal is Forward
 saphire> deal                         terms, phase, accrual progress, locks, PnL per 1 bp
-saphire> accrue                       program clock to maturity (period end): Matured
+saphire> accrue                       program clock to maturity (period end): Matured, then the accrual
+                                      breakdown: days, tau, fixed and floating legs, PnL at L = K +/- 25/50 bp
                                       (--to mid stops halfway to show Live, --days 30 moves 30 days)
-saphire> settle --fixing 4.30         operator publishes L, keeper settles, shows the transfer
+saphire> settle --fixing 4.30         operator publishes L for the period (ignored if already published),
+                                      keeper settles, shows the transfer
                                       between the operator's reserve and the trader's margin
 saphire> withdraw --trader 1          margin to the trader's wallet
 saphire> reset                        between runs: tops margins and the reserve back up,

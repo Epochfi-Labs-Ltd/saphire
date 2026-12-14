@@ -37,6 +37,7 @@ import {
   fetchTraderMargin,
   getOpenPositionSignedInstructionDataDecoder,
   Side,
+  type Position,
 } from "../../src/generated/index.js";
 import {
   actors,
@@ -304,11 +305,17 @@ async function propose(o: { trader: string; side: Side; notional: bigint; rate: 
     trader: name,
   };
   writeFileSync(PENDING, JSON.stringify(pending, null, 2));
+  const t = getOpenPositionSignedInstructionDataDecoder().decode(built.ix.data!);
+  const m = (await fetchMarket(rpc, readDeployment().market)).data;
+  const { now } = await programNow();
+  const days = Math.round((Number(t.periodEnd) - Number(t.periodStart)) / DAY);
   heading(`${name} signs the FRA`);
   row("side", sideName(o.side));
   row("notional", usdc(o.notional));
   row("fixed rate (K)", pct(o.rate));
-  row("period", built.note.replace(/^period /, "").replace(/, offer.*/, ""));
+  row("FRA", `${m.startOffsetMonths}x${m.startOffsetMonths + m.tenorMonths}: starts ${m.startOffsetMonths} months after trade, runs ${m.tenorMonths} months`);
+  row("period", `${date(t.periodStart)} -> ${date(t.periodEnd)}`);
+  row("duration", `${days} days accrual (tau ${(days / 360).toFixed(6)}), starts in ${Math.round((Number(t.periodStart) - now) / DAY)} days`);
   row("offer expires", built.note.replace(/.*offer expires /, ""));
   row(`${name}`, green(`signed`));
   row("operator", yellow(`signature missing: waiting for ${short(a.operator.address)} to co-sign`));
@@ -396,6 +403,44 @@ async function deal(address: Address) {
   if (p.status !== 0) row("settled", `${signed(p.settledAmount)} to the trader`);
 }
 
+const RATE_ONE = 1_000_000n;
+
+function accrualAmount(notional: bigint, rate: bigint, days: number): bigint {
+  return (notional * rate * BigInt(days)) / (RATE_ONE * 360n);
+}
+
+function traderPnl(p: Position, l: bigint): bigint {
+  const diff = p.side === Side.PayFixed ? l - p.fixedRate : p.fixedRate - l;
+  const raw = (p.notional * (diff < 0n ? -diff : diff) * BigInt(p.dayCountDays)) / (RATE_ONE * 360n);
+  return diff >= 0n ? (raw < p.committedReserve ? raw : p.committedReserve) : -(raw < p.lockedMargin ? raw : p.lockedMargin);
+}
+
+function breakdown(p: Position) {
+  const days = p.dayCountDays;
+  const tau = (days / 360).toFixed(6);
+  const n = usdc(p.notional).replace(/\.0+$/, "");
+  const pay = p.side === Side.PayFixed;
+  heading("Accrual breakdown");
+  row("accrual period", `${date(p.periodStart)} -> ${date(p.periodEnd)}`);
+  row("days (actual)", `${days}`);
+  row("year fraction (tau)", `${days}/360 = ${tau}`);
+  row("fixed leg", `N x K x tau = ${n} x ${pct(p.fixedRate)} x ${tau} = ${usdc(accrualAmount(p.notional, p.fixedRate, days))}`);
+  row("floating leg", "N x L x tau, where L is the fixing published at settlement");
+  row("trader receives", pay ? "floating, pays fixed: N x (L - K) x tau" : "fixed, pays floating: N x (K - L) x tau");
+  row("1 bp of L", usdc(accrualAmount(p.notional, 100n, days)));
+  row("caps", `trader loss <= ${usdc(p.lockedMargin)} (margin), gain <= ${usdc(p.committedReserve)} (reserve)`);
+  console.log(dim(`
+  ${"L".padStart(9)} ${"".padEnd(9)} ${"floating leg".padStart(16)} ${"fixed leg".padStart(16)} ${"to trader".padStart(16)}`));
+  for (const bp of [-50n, -25n, 0n, 25n, 50n]) {
+    const l = p.fixedRate + bp * 100n;
+    const label = bp === 0n ? "(= K)" : `(${bp > 0n ? "+" : ""}${bp} bp)`;
+    const pnl = traderPnl(p, l);
+    console.log(
+      `  ${pct(l).padStart(9)} ${label.padEnd(9)} ${usdc(accrualAmount(p.notional, l, days)).padStart(16)} ${usdc(accrualAmount(p.notional, p.fixedRate, days)).padStart(16)} ${signed(pnl).padStart(color && pnl !== 0n ? 25 : 16)}`,
+    );
+  }
+}
+
 async function accrue(address: Address, to: string) {
   const p = (await fetchPosition(rpc, address)).data;
   const { now } = await programNow();
@@ -410,6 +455,7 @@ async function accrue(address: Address, to: string) {
   heading(`Fast-forward ${((target - now) / DAY).toFixed(0)} days${to === "start" || to === "end" ? ` to period ${to}` : to === "mid" ? " to mid-period" : ""}`);
   await setClock({ to: target });
   await deal(address);
+  breakdown((await fetchPosition(rpc, address)).data);
 }
 
 async function settleDeal(address: Address, rate: bigint) {

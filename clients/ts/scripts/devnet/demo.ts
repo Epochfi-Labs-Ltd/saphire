@@ -122,9 +122,9 @@ async function view() {
   row("committed", usdc(b.committed));
   row("free", usdc(b.reserve - b.committed));
   heading("Traders");
-  console.log(dim(`  ${"".padEnd(10)} ${"margin".padStart(14)} ${"locked".padStart(12)} ${"free".padStart(14)} ${"wallet".padStart(14)}`));
+  console.log(dim(`  ${"".padEnd(10)} ${"public key".padEnd(44)} ${"margin".padStart(14)} ${"locked".padStart(12)} ${"free".padStart(14)} ${"wallet".padStart(14)}`));
   for (const [name, t] of Object.entries(b.traders)) {
-    console.log(`  ${name.padEnd(10)} ${usdc(t.margin).padStart(14)} ${usdc(t.locked).padStart(12)} ${usdc(t.margin - t.locked).padStart(14)} ${usdc(t.wallet).padStart(14)}`);
+    console.log(`  ${name.padEnd(10)} ${d.traders[name].padEnd(44)} ${usdc(t.margin).padStart(14)} ${usdc(t.locked).padStart(12)} ${usdc(t.margin - t.locked).padStart(14)} ${usdc(t.wallet).padStart(14)}`);
   }
   const open = (await listPositions(d.market)).filter((p) => p.data.status === 0);
   heading(`Open positions (${open.length})`);

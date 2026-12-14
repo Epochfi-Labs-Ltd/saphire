@@ -21,6 +21,7 @@ capped at the losing side's locked amount. Pay-fixed gains when the fixing L end
 | Market | SOFR / test USDC 3×6 (start +3 months, 3-month tenor), [`53e6SPaV…7Bnc`](https://explorer.solana.com/address/53e6SPaViWX4tbZk9XmeugYdVnXvD1zbH2q4EkSV7Bnc?cluster=devnet) |
 | IDL and client | [`idl/saphire-devnet.json`](idl/saphire-devnet.json), Codama client in [`clients/ts`](clients/ts) |
 | Latest run | [docs/devnet-report.md](docs/devnet-report.md): every account, transaction and check, with Explorer links |
+| Demo CLI | `saphire`: the trader signs, the operator co-signs, accrue, settle, withdraw ([docs/devnet.md](docs/devnet.md#two-minute-demo-the-saphire-cli)) |
 
 The localnet/default build keeps the program ID `F9VadtDtoBZcTn3DACUYAFQMrUYFe6BJp462ssLW1VaV` (see [docs/toolchain.md](docs/toolchain.md)).
 

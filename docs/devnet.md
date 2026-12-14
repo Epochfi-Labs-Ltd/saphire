@@ -77,6 +77,35 @@ Leave the clock where the last run left it; don't `--reset` it. Periods from ear
 
 Set `SAPHIRE_RPC` to use a different RPC endpoint. The public devnet endpoint rate-limits, so the scripts retry with backoff.
 
+## Two-minute demo: the `saphire` CLI
+
+`saphire` walks one FRA through its life with readable output. Install it once from `clients/ts`:
+
+```sh
+pnpm install && pnpm link-cli     # links ~/.local/bin/saphire, which needs to be on your PATH
+```
+
+Run `saphire` on its own for a `saphire>` prompt with tab completion and history (up arrow), or run any command directly as `saphire view`. `pnpm demo <command>` does the same without linking.
+
+```
+saphire> view                         market, operator reserve, trader margins, open positions
+saphire> propose --trader 1 --side pay --notional 1000000 --rate 4.07
+                                      the trader signs; the transaction waits for the operator
+saphire> cosign                       the operator reads the terms from the signed transaction,
+                                      co-signs and submits: the deal is Forward
+saphire> deal                         terms, phase, accrual progress, locks, PnL per 1 bp
+saphire> accrue --to mid              program clock to mid-period: Live
+saphire> accrue                       to period end: Matured
+saphire> settle --fixing 4.30         operator publishes L, keeper settles, shows the transfer
+                                      between the operator's reserve and the trader's margin
+saphire> withdraw --trader 1          margin to the trader's wallet
+saphire> reset                        between runs: tops margins and the reserve back up
+```
+
+`walk` runs the same steps, pausing for enter between each (`walk --auto` doesn't pause). The whole flow takes about 30 seconds on devnet.
+
+`propose` signs with the trader's key only and saves the partially signed transaction next to the keys (`pending-deal.json`). Run `cosign` within about a minute, before the transaction's blockhash expires. `deal`, `accrue` and `settle` act on the newest open deal unless you give a position. `settle` before period end is refused with a hint to run `accrue`.
+
 ## The e2e scenarios
 
 `pnpm devnet e2e` runs every scenario in order (`--scenario a,b` runs a subset). Before the first scenario it runs setup, and between scenarios it restores defaults: market active, program unpaused, rate ceiling 25%, reserve at 2,000,000, and every trader's margin at 100,000. Each scenario asserts amounts against values computed by hand in `scenarios.ts`, and asserts the error code for each expected refusal. After every confirmed transaction the runner re-checks the invariants:

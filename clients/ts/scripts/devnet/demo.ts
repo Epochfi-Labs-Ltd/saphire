@@ -1,0 +1,444 @@
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { createInterface, type Interface } from "node:readline/promises";
+import { parseArgs } from "node:util";
+import {
+  appendTransactionMessageInstructions,
+  compileTransaction,
+  createTransactionMessage,
+  decompileTransactionMessage,
+  getBase64EncodedWireTransaction,
+  getBase64Encoder,
+  getCompiledTransactionMessageDecoder,
+  getSignatureFromTransaction,
+  getTransactionDecoder,
+  partiallySignTransaction,
+  pipe,
+  setTransactionMessageFeePayerSigner,
+  setTransactionMessageLifetimeUsingBlockhash,
+  type Address,
+  type Transaction,
+} from "@solana/kit";
+import { getSetComputeUnitLimitInstruction, getSetComputeUnitPriceInstruction } from "@solana-program/compute-budget";
+import {
+  fetchMarket,
+  fetchMaybeFixing,
+  fetchPosition,
+  fetchReserve,
+  fetchTraderMargin,
+  getOpenPositionSignedInstructionDataDecoder,
+  Side,
+} from "../../src/generated/index.js";
+import {
+  actors,
+  fixingFor,
+  openSignedIx,
+  positionContext,
+  publishFixing,
+  setClock,
+  settleIx,
+  setup,
+  short,
+  tokenBalance,
+  traderName,
+  withdrawMargin,
+} from "./cli.js";
+import {
+  confirm,
+  date,
+  DAY,
+  dateTime,
+  explorer,
+  KEYS_DIR,
+  listPositions,
+  parseRate,
+  parseUsdc,
+  pct,
+  PROGRAM,
+  programNow,
+  readDeployment,
+  retry,
+  rpc,
+  send,
+  sideName,
+  STATUS,
+  usdc,
+} from "./lib.js";
+
+const PENDING = join(KEYS_DIR, "pending-deal.json");
+const HISTORY = join(KEYS_DIR, "history");
+let prompt: Interface | undefined;
+const color = !process.env.NO_COLOR && process.stdout.isTTY;
+const paint = (code: number) => (s: string) => (color ? `\x1b[${code}m${s}\x1b[0m` : s);
+const bold = paint(1);
+const dim = paint(2);
+const green = paint(32);
+const red = paint(31);
+const cyan = paint(36);
+const yellow = paint(33);
+
+const signed = (v: bigint) => (v > 0n ? green(`+${usdc(v)}`) : v < 0n ? red(`-${usdc(-v)}`) : usdc(v));
+const heading = (s: string) => console.log(`\n${bold(cyan(s))}`);
+const row = (label: string, value: string) => console.log(`  ${label.padEnd(22)} ${value}`);
+
+function phase(status: number, now: number, start: number, end: number): string {
+  if (status !== 0) return STATUS[status];
+  if (now < start) return "Forward";
+  if (now < end) return "Live";
+  return "Matured";
+}
+
+const phaseColor = (p: string) => (p === "Forward" ? cyan(p) : p === "Live" ? yellow(p) : p === "Matured" ? bold(yellow(p)) : green(p));
+
+async function balances(traderRef?: string) {
+  const d = readDeployment();
+  const reserve = await fetchReserve(rpc, d.reserve);
+  const traders: Record<string, { margin: bigint; locked: bigint; wallet: bigint }> = {};
+  for (const [name, m] of Object.entries(d.margins)) {
+    if (traderRef && name !== traderRef) continue;
+    const s = await fetchTraderMargin(rpc, m.traderMargin);
+    traders[name] = { margin: s.data.balance, locked: s.data.locked, wallet: await tokenBalance(m.wallet) };
+  }
+  return { reserve: reserve.data.balance, committed: reserve.data.committed, traders };
+}
+
+async function view() {
+  const d = readDeployment();
+  const { now } = await programNow();
+  const market = await fetchMarket(rpc, d.market);
+  const b = await balances();
+  const m = market.data;
+  heading("Market");
+  row("FRA", `SOFR ${m.startOffsetMonths}x${m.startOffsetMonths + m.tenorMonths} on test USDC (ACT/360)`);
+  row("address", d.market);
+  row("operator", d.operator);
+  row("margin / commit", `${m.initialMarginBps / 100}% trader margin, ${m.operatorCommitBps / 100}% operator commit`);
+  row("notional", `${usdc(m.minNotional)} to ${usdc(m.maxNotional)}`);
+  row("open interest", usdc(m.openInterest));
+  row("program clock", dateTime(now));
+  heading("Operator reserve");
+  row("balance", usdc(b.reserve));
+  row("committed", usdc(b.committed));
+  row("free", usdc(b.reserve - b.committed));
+  heading("Traders");
+  console.log(dim(`  ${"".padEnd(10)} ${"margin".padStart(14)} ${"locked".padStart(12)} ${"free".padStart(14)} ${"wallet".padStart(14)}`));
+  for (const [name, t] of Object.entries(b.traders)) {
+    console.log(`  ${name.padEnd(10)} ${usdc(t.margin).padStart(14)} ${usdc(t.locked).padStart(12)} ${usdc(t.margin - t.locked).padStart(14)} ${usdc(t.wallet).padStart(14)}`);
+  }
+  const open = (await listPositions(d.market)).filter((p) => p.data.status === 0);
+  heading(`Open positions (${open.length})`);
+  if (!open.length) console.log(dim("  none"));
+  for (const p of open) {
+    const ph = phase(0, now, Number(p.data.periodStart), Number(p.data.periodEnd));
+    console.log(
+      `  ${short(p.address).padEnd(11)} ${traderName(d, p.data.trader).padEnd(9)} ${sideName(p.data.side).padEnd(13)} ${usdc(p.data.notional).padStart(15)} at ${pct(p.data.fixedRate)}  ${date(p.data.periodStart)} -> ${date(p.data.periodEnd)}  ${phaseColor(ph)}`,
+    );
+  }
+}
+
+type Pending = { wire: string; lastValidBlockHeight: string; position: Address; trader: string };
+
+async function propose(o: { trader: string; side: Side; notional: bigint; rate: bigint; expires: number }) {
+  const a = await actors();
+  const built = await openSignedIx({ trader: o.trader, side: o.side, notional: o.notional, rate: o.rate, expiresInSecs: o.expires });
+  const trader = built.signer;
+  const name = traderName(readDeployment(), trader.address);
+  const { value: blockhash } = await retry(() => rpc.getLatestBlockhash({ commitment: "confirmed" }).send());
+  const message = pipe(
+    createTransactionMessage({ version: 0 }),
+    (m) => setTransactionMessageFeePayerSigner(trader, m),
+    (m) => setTransactionMessageLifetimeUsingBlockhash(blockhash, m),
+    (m) =>
+      appendTransactionMessageInstructions(
+        [getSetComputeUnitLimitInstruction({ units: 400_000 }), getSetComputeUnitPriceInstruction({ microLamports: 10_000n }), built.ix],
+        m,
+      ),
+  );
+  const tx = await partiallySignTransaction([trader.keyPair], compileTransaction(message));
+  const pending: Pending = {
+    wire: getBase64EncodedWireTransaction(tx),
+    lastValidBlockHeight: blockhash.lastValidBlockHeight.toString(),
+    position: built.position,
+    trader: name,
+  };
+  writeFileSync(PENDING, JSON.stringify(pending, null, 2));
+  heading(`${name} signs the FRA`);
+  row("side", sideName(o.side));
+  row("notional", usdc(o.notional));
+  row("fixed rate (K)", pct(o.rate));
+  row("period", built.note.replace(/^period /, "").replace(/, offer.*/, ""));
+  row("offer expires", built.note.replace(/.*offer expires /, ""));
+  row(`${name}`, green(`signed`));
+  row("operator", yellow(`signature missing: waiting for ${short(a.operator.address)} to co-sign`));
+  console.log(dim(`\n  partially signed transaction saved; co-sign within ~60 s (blockhash lifetime)`));
+}
+
+function readPending(): { pending: Pending; tx: Transaction } {
+  if (!existsSync(PENDING)) throw new Error("no proposal waiting: run `pnpm demo propose` first");
+  const pending = JSON.parse(readFileSync(PENDING, "utf8")) as Pending;
+  const tx = getTransactionDecoder().decode(getBase64Encoder().encode(pending.wire)) as Transaction;
+  return { pending, tx };
+}
+
+async function cosign() {
+  const a = await actors();
+  const { pending, tx } = readPending();
+  const message = decompileTransactionMessage(getCompiledTransactionMessageDecoder().decode(tx.messageBytes));
+  const ix = message.instructions.find((i) => i.programAddress === PROGRAM);
+  if (!ix?.data) throw new Error("proposal has no Saphire instruction");
+  const terms = getOpenPositionSignedInstructionDataDecoder().decode(ix.data);
+  const { now } = await programNow();
+  const market = await fetchMarket(rpc, readDeployment().market);
+  heading("Operator reviews the terms in the trader-signed transaction");
+  row("trader", pending.trader);
+  row("side", sideName(terms.side));
+  row("notional", usdc(terms.notional));
+  row("fixed rate (K)", pct(terms.fixedRate));
+  row("period", `${date(terms.periodStart)} -> ${date(terms.periodEnd)}`);
+  row("margin to lock", usdc((terms.notional * BigInt(market.data.initialMarginBps)) / 10_000n));
+  row("reserve to commit", usdc((terms.notional * BigInt(market.data.operatorCommitBps)) / 10_000n));
+  row("offer valid", Number(terms.expiresAt) > now ? green("yes") : red("expired"));
+  const sigs = tx.signatures as Record<string, unknown>;
+  row("trader signature", sigs[Object.keys(sigs)[0]] ? green("present") : red("missing"));
+  const full = await partiallySignTransaction([a.operator.keyPair], tx);
+  row("operator", green("co-signed"));
+  const signature = getSignatureFromTransaction(full);
+  await retry(() => rpc.sendTransaction(getBase64EncodedWireTransaction(full), { encoding: "base64", preflightCommitment: "confirmed" }).send());
+  await confirm(signature, BigInt(pending.lastValidBlockHeight));
+  rmSync(PENDING);
+  console.log(`\n  ${green("confirmed")} open_position_signed  ${dim(explorer(signature))}`);
+  await deal(pending.position);
+}
+
+async function deal(address: Address) {
+  const d = readDeployment();
+  const p = (await fetchPosition(rpc, address)).data;
+  const { now } = await programNow();
+  const start = Number(p.periodStart);
+  const end = Number(p.periodEnd);
+  const ph = phase(p.status, now, start, end);
+  const fixing = await fetchMaybeFixing(rpc, await fixingFor(d, p));
+  const perBp = (p.notional * BigInt(p.dayCountDays)) / 360n / 10_000n;
+  heading(`Deal ${short(address)}  ${phaseColor(ph)}`);
+  row("address", address);
+  row("trader", `${traderName(d, p.trader)} (${p.origin === 1 ? "RFQ, operator co-signed" : "at the quote"})`);
+  row("side", sideName(p.side));
+  row("notional", usdc(p.notional));
+  row("fixed rate (K)", pct(p.fixedRate));
+  row("traded", dateTime(p.tradeDate));
+  row("period", `${date(start)} -> ${date(end)}  (${p.dayCountDays} days ACT/360)`);
+  row("program clock", dateTime(now));
+  if (p.status === 0) {
+    const accrued = Math.max(0, Math.min(p.dayCountDays, Math.floor((now - start) / DAY)));
+    const bar = "#".repeat(Math.round((accrued / p.dayCountDays) * 30)).padEnd(30, ".");
+    row("accrual", `[${bar}] ${accrued}/${p.dayCountDays} days`);
+  }
+  row("trader margin locked", usdc(p.lockedMargin));
+  row("reserve committed", usdc(p.committedReserve));
+  row("PnL per 1 bp of L", `${usdc(perBp)} (${sideName(p.side) === "pay-fixed" ? "gains" : "loses"} when L > K)`);
+  if (fixing.exists) row("fixing (L)", pct(fixing.data.rate));
+  if (p.status !== 0) row("settled", `${signed(p.settledAmount)} to the trader`);
+}
+
+async function accrue(address: Address, to: string) {
+  const p = (await fetchPosition(rpc, address)).data;
+  const { now } = await programNow();
+  const target =
+    to === "start"
+      ? Number(p.periodStart) + 3_600
+      : to === "mid"
+        ? Math.floor((Number(p.periodStart) + Number(p.periodEnd)) / 2)
+        : to === "end"
+          ? Number(p.periodEnd) + 3_600
+          : now + Number(to) * DAY;
+  heading(`Fast-forward ${((target - now) / DAY).toFixed(0)} days${to === "start" || to === "end" ? ` to period ${to}` : to === "mid" ? " to mid-period" : ""}`);
+  await setClock({ to: target });
+  await deal(address);
+}
+
+async function settleDeal(address: Address, rate: bigint) {
+  const { d, position, name } = await positionContext(address);
+  const fixing = await fetchMaybeFixing(rpc, await fixingFor(d, position.data));
+  const { now } = await programNow();
+  if (now < Number(position.data.periodEnd)) {
+    throw new Error(`period ends ${date(position.data.periodEnd)} and the program clock is ${dateTime(now)}: run \`pnpm demo accrue\` first`);
+  }
+  const before = await balances(name);
+  heading("Operator publishes the fixing, keeper settles");
+  if (!fixing.exists) await publishFixing(address, rate);
+  else console.log(dim(`  fixing already published for this period: ${pct(fixing.data.rate)}`));
+  const s = await settleIx(address);
+  await send(s.label, [s.ix], s.signer);
+  const after = await balances(name);
+  const p = (await fetchPosition(rpc, address)).data;
+  const amount = p.settledAmount;
+  heading("Transfer");
+  console.log(`  ${amount >= 0n ? `operator reserve  --${usdc(amount)}-->  ${name} margin` : `${name} margin  --${usdc(-amount)}-->  operator reserve`}`);
+  console.log(dim(`\n  ${"".padEnd(18)} ${"before".padStart(16)} ${"after".padStart(16)} ${"change".padStart(14)}`));
+  const line = (label: string, x: bigint, y: bigint) => console.log(`  ${label.padEnd(18)} ${usdc(x).padStart(16)} ${usdc(y).padStart(16)} ${signed(y - x).padStart(color ? 23 : 14)}`);
+  line("operator reserve", before.reserve, after.reserve);
+  line("reserve committed", before.committed, after.committed);
+  line(`${name} margin`, before.traders[name].margin, after.traders[name].margin);
+  line(`${name} locked`, before.traders[name].locked, after.traders[name].locked);
+  console.log(`\n  ${sideName(p.side)} ${usdc(p.notional)} x (${pct(fixing.exists ? fixing.data.rate : rate)} - ${pct(p.fixedRate)}) x ${p.dayCountDays}/360 = ${signed(amount)} to the trader`);
+}
+
+async function withdraw(traderRef: string) {
+  const name = /^\d+$/.test(traderRef) ? `trader-${traderRef}` : traderRef;
+  const before = (await balances(name)).traders[name];
+  heading(`${name} withdraws free margin`);
+  await withdrawMargin(name);
+  const after = (await balances(name)).traders[name];
+  row("margin", `${usdc(before.margin)} -> ${usdc(after.margin)}`);
+  row("wallet", `${usdc(before.wallet)} -> ${usdc(after.wallet)}  (${signed(after.wallet - before.wallet)})`);
+}
+
+async function latestOpen(): Promise<Address> {
+  const open = (await listPositions(readDeployment().market)).filter((p) => p.data.status === 0);
+  if (!open.length) throw new Error("no open position");
+  return open.sort((x, y) => Number(y.data.tradeDate - x.data.tradeDate))[0].address;
+}
+
+async function resolve(ref?: string): Promise<Address> {
+  if (!ref) return latestOpen();
+  const [head, tail = ""] = ref.split(/…|\.\.\./);
+  const hits = (await listPositions(readDeployment().market)).map((p) => p.address).filter((a) => a.startsWith(head) && a.endsWith(tail));
+  if (hits.length !== 1) throw new Error(`${hits.length} positions match ${ref}`);
+  return hits[0];
+}
+
+async function walk(o: Parameters<typeof propose>[0], rate: bigint, auto: boolean) {
+  const rl = prompt ?? createInterface({ input: process.stdin, output: process.stdout });
+  const pause = async (next: string) => {
+    if (auto) return console.log(dim(`\n>> ${next}`));
+    await rl.question(dim(`\n>> ${next}  [enter]`));
+  };
+  try {
+    await pause("view the market, reserve and open positions");
+    await view();
+    await pause(`${o.trader} signs the FRA`);
+    await propose(o);
+    await pause("operator co-signs and submits");
+    await cosign();
+    const { position } = { position: await latestOpen() };
+    await pause("fast-forward to the middle of the accrual period");
+    await accrue(position, "mid");
+    await pause("fast-forward to period end");
+    await accrue(position, "end");
+    await pause("publish the fixing and settle");
+    await settleDeal(position, rate);
+    await pause(`${o.trader} withdraws`);
+    await withdraw(o.trader);
+    await pause("final view");
+    await view();
+  } finally {
+    if (rl !== prompt) rl.close();
+  }
+}
+
+const COMMANDS = ["view", "propose", "cosign", "deal", "accrue", "settle", "withdraw", "walk", "reset", "help", "exit"];
+
+async function run(argv: string[]) {
+  const [cmd, ...rest] = argv;
+  const { values, positionals } = parseArgs({
+    args: rest,
+    allowPositionals: true,
+    options: {
+      trader: { type: "string", default: "1" },
+      side: { type: "string", default: "pay" },
+      notional: { type: "string", default: "1000000" },
+      rate: { type: "string", default: "4.07" },
+      fixing: { type: "string", default: "4.30" },
+      expires: { type: "string", default: "300" },
+      to: { type: "string", default: "end" },
+      days: { type: "string" },
+      auto: { type: "boolean" },
+    },
+  });
+  const trader = /^\d+$/.test(values.trader!) ? `trader-${values.trader}` : values.trader!;
+  const terms = {
+    trader,
+    side: /^p/i.test(values.side!) ? Side.PayFixed : Side.ReceiveFixed,
+    notional: parseUsdc(values.notional!),
+    rate: parseRate(values.rate!),
+    expires: Number(values.expires),
+  };
+  switch (cmd) {
+    case "view":
+      return view();
+    case "reset":
+      await setup();
+      return view();
+    case "propose":
+      return propose(terms);
+    case "cosign":
+      return cosign();
+    case "deal":
+      return deal(await resolve(positionals[0]));
+    case "accrue":
+      return accrue(await resolve(positionals[0]), values.days ?? values.to!);
+    case "settle":
+      return settleDeal(await resolve(positionals[0]), parseRate(positionals[1] ?? values.fixing!));
+    case "withdraw":
+      return withdraw(trader);
+    case "walk":
+      return walk(terms, parseRate(values.fixing!), !!values.auto);
+    default:
+      if (cmd && cmd !== "help") console.log(red(`unknown command ${cmd}`));
+      console.log(`usage: saphire <command>, or saphire on its own for the saphire> prompt
+
+  view                                   market, operator reserve, trader margins, open positions
+  propose --trader 1 --side pay --notional 1000000 --rate 4.07
+                                         the trader signs the FRA; the transaction waits for the operator
+  cosign                                 the operator checks the terms, co-signs and submits: the deal is Forward
+  deal [position]                        one deal: terms, phase, accrual, locks (default: newest open deal)
+  accrue [position] [--to start|mid|end | --days 30]
+                                         move the program clock forward (default: to period end)
+  settle [position] [--fixing 4.30]      operator publishes the fixing, keeper settles, shows the transfer
+  withdraw --trader 1                    the trader withdraws free margin to their wallet
+  walk [--fixing 4.30] [--auto]          the whole demo, pausing for enter between steps
+  reset                                  top margins and the reserve back up between demo runs
+  exit                                   leave the saphire> prompt`);
+  }
+}
+
+async function shell() {
+  const history = existsSync(HISTORY) ? readFileSync(HISTORY, "utf8").split("\n").filter(Boolean).reverse() : [];
+  const rl = createInterface({
+    input: process.stdin,
+    output: process.stdout,
+    history,
+    historySize: 500,
+    completer: (line: string): [string[], string] => {
+      const hits = COMMANDS.filter((c) => c.startsWith(line.trim()));
+      return [hits.length ? hits : COMMANDS, line];
+    },
+  });
+  prompt = rl;
+  rl.on("history", (h: string[]) => writeFileSync(HISTORY, [...h].reverse().join("\n") + "\n"));
+  console.log(`${bold(cyan("saphire"))} devnet demo: type ${bold("help")} for commands, ${bold("exit")} to leave`);
+  for (;;) {
+    let line: string;
+    try {
+      line = (await rl.question(`\n${bold(cyan("saphire>"))} `)).trim();
+    } catch {
+      break;
+    }
+    if (!line) continue;
+    if (line === "exit" || line === "quit") break;
+    try {
+      await run(line.split(/\s+/));
+    } catch (e) {
+      console.error(red(e instanceof Error ? e.message : String(e)));
+    }
+  }
+  rl.close();
+}
+
+const argv = process.argv.slice(2);
+(argv.length ? run(argv) : shell())
+  .then(() => process.exit(0))
+  .catch((e) => {
+    console.error(red(e instanceof Error ? e.message : String(e)));
+    process.exit(1);
+  });

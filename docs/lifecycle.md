@@ -166,6 +166,8 @@ These hold after every transaction. The devnet e2e re-checks them after each con
 
 ## Running it as a demo
 
+For a short presentation, use the `saphire` CLI described in [devnet.md](devnet.md#two-minute-demo-the-saphire-cli): `propose` (the trader signs), `cosign` (the operator co-signs, the deal is Forward), `deal`, `accrue`, `settle` (shows the transfer) and `withdraw`.
+
 The whole lifecycle can be run by hand on devnet, one command per step (see [devnet.md](devnet.md) for keys and setup). Each command prints the transaction and its result, and `status` shows the program clock, margins, reserve and every position. Positions can be referred to by the short form `status` prints (`5uoT…g69r`) or a unique prefix (`5uoT`). The `time` steps move the program clock and only work in the devnet build. Don't reset the clock: earlier runs already published fixings for earlier periods.
 
 ```sh

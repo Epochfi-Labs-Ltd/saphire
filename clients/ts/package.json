@@ -1,10 +1,15 @@
 {
   "name": "@saphire/client",
   "private": true,
+  "bin": {
+    "saphire": "bin/saphire"
+  },
   "type": "module",
   "scripts": {
     "generate": "node codama.mjs",
     "devnet": "tsx scripts/devnet/cli.ts",
+    "demo": "tsx scripts/devnet/demo.ts",
+    "link-cli": "mkdir -p ~/.local/bin && ln -sf \"$PWD/bin/saphire\" ~/.local/bin/saphire && echo linked ~/.local/bin/saphire",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

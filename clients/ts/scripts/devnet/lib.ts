@@ -48,7 +48,7 @@ export const rpc = createSolanaRpcFromTransport(((...args: Parameters<typeof tra
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-async function retry<T>(fn: () => Promise<T>, attempts = 5): Promise<T> {
+export async function retry<T>(fn: () => Promise<T>, attempts = 5): Promise<T> {
   for (let i = 1; ; i++) {
     try {
       return await fn();
@@ -61,7 +61,7 @@ async function retry<T>(fn: () => Promise<T>, attempts = 5): Promise<T> {
   }
 }
 
-async function confirm(signature: Signature, lastValidBlockHeight: bigint): Promise<void> {
+export async function confirm(signature: Signature, lastValidBlockHeight: bigint): Promise<void> {
   for (;;) {
     const { value } = await retry(() => rpc.getSignatureStatuses([signature]).send());
     const st = value[0];

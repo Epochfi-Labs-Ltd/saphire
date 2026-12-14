@@ -530,6 +530,7 @@ async function run(argv: string[]) {
       await setup();
       const a = await actors();
       for (const [name, t] of Object.entries(a.traders)) await ensureNonce(t, name);
+      await since("now");
       return view();
     }
     case "propose":
@@ -568,7 +569,8 @@ async function run(argv: string[]) {
   settle [position] [--fixing 4.30]      operator publishes the fixing, keeper settles, shows the transfer
   withdraw --trader 1                    the trader withdraws free margin to their wallet
   walk [--fixing 4.30] [--auto]          the whole demo, pausing for enter between steps
-  reset                                  top margins and the reserve back up between demo runs
+  reset                                  between demo runs: top margins and the reserve back up,
+                                         and count positions and realised PnL from here
   since [now|clear]                      count positions and realised PnL in the views from now on
   clear                                  clear the screen (or ctrl+L)
   exit                                   leave the saphire> prompt`);

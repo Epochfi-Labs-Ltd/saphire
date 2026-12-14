@@ -41,6 +41,7 @@ import {
   short,
   tokenBalance,
   traderName,
+  wallet,
   withdrawMargin,
 } from "./cli.js";
 import {
@@ -134,6 +135,76 @@ async function view() {
       `  ${short(p.address).padEnd(11)} ${traderName(d, p.data.trader).padEnd(9)} ${sideName(p.data.side).padEnd(13)} ${usdc(p.data.notional).padStart(15)} at ${pct(p.data.fixedRate)}  ${date(p.data.periodStart)} -> ${date(p.data.periodEnd)}  ${phaseColor(ph)}`,
     );
   }
+}
+
+type PositionRow = Awaited<ReturnType<typeof listPositions>>[number];
+
+const sol = async (address: Address) => {
+  const { value } = await retry(() => rpc.getBalance(address).send());
+  return `${(Number(value) / 1e9).toFixed(4)} SOL`;
+};
+
+function positionTable(rows: PositionRow[], now: number, showTrader: boolean, pnlSign: 1n | -1n, limit: number) {
+  const d = readDeployment();
+  const open = rows.filter((p) => p.data.status === 0);
+  const done = rows.filter((p) => p.data.status !== 0).sort((x, y) => Number(y.data.settledAt - x.data.settledAt));
+  const shown = [...open, ...done.slice(0, Math.max(0, limit - open.length))];
+  const realised = done.reduce((t, p) => t + p.data.settledAmount * pnlSign, 0n);
+  heading(`Positions: ${open.length} open, ${done.length} finished, realised PnL ${signed(realised)}`);
+  if (!shown.length) return console.log(dim("  none"));
+  console.log(
+    dim(`  ${"position".padEnd(11)} ${showTrader ? "trader".padEnd(9) + " " : ""}${"side".padEnd(13)} ${"notional".padStart(16)} ${"K".padStart(8)}  period                    ${"phase".padEnd(8)} ${"PnL".padStart(14)}`),
+  );
+  for (const p of shown) {
+    const ph = phase(p.data.status, now, Number(p.data.periodStart), Number(p.data.periodEnd));
+    const pnl = p.data.status === 0 ? "" : signed(p.data.settledAmount * pnlSign);
+    console.log(
+      `  ${short(p.address).padEnd(11)} ${showTrader ? traderName(d, p.data.trader).padEnd(9) + " " : ""}${sideName(p.data.side).padEnd(13)} ${usdc(p.data.notional).padStart(16)} ${pct(p.data.fixedRate).padStart(8)}  ${date(p.data.periodStart)} -> ${date(p.data.periodEnd)}  ${phaseColor(ph).padEnd(color ? 17 : 8)} ${pnl.padStart(color ? 23 : 14)}`,
+    );
+  }
+  if (done.length + open.length > shown.length) console.log(dim(`  … ${done.length + open.length - shown.length} older, use --all`));
+}
+
+async function viewOperator(limit: number) {
+  const d = readDeployment();
+  const { now } = await programNow();
+  const market = await fetchMarket(rpc, d.market);
+  const reserve = (await fetchReserve(rpc, d.reserve)).data;
+  const walletAta = await wallet(d.operator, d.usdcMint);
+  heading("Operator");
+  row("public key", d.operator);
+  row("SOL", await sol(d.operator));
+  row("USDC wallet", `${usdc(await tokenBalance(walletAta))}  ${dim(walletAta)}`);
+  row("market", `${d.market}  SOFR ${market.data.startOffsetMonths}x${market.data.startOffsetMonths + market.data.tenorMonths}`);
+  row("open interest", usdc(market.data.openInterest));
+  row("program clock", dateTime(now));
+  heading("Reserve");
+  row("vault", d.reserveVault);
+  row("balance", usdc(reserve.balance));
+  row("committed", usdc(reserve.committed));
+  row("free to withdraw", usdc(reserve.balance - reserve.committed));
+  positionTable(await listPositions(d.market), now, true, -1n, limit);
+}
+
+async function viewTrader(ref: string, limit: number) {
+  const d = readDeployment();
+  const name = /^\d+$/.test(ref) ? `trader-${ref}` : ref;
+  const key = d.traders[name];
+  const m = d.margins[name];
+  if (!key || !m) throw new Error(`unknown trader ${ref}: use 1, 2 or 3`);
+  const { now } = await programNow();
+  const margin = (await fetchTraderMargin(rpc, m.traderMargin)).data;
+  heading(`Trader ${name}`);
+  row("public key", key);
+  row("SOL", await sol(key));
+  row("USDC wallet", `${usdc(await tokenBalance(m.wallet))}  ${dim(m.wallet)}`);
+  heading("Margin account");
+  row("vault", m.marginVault);
+  row("balance", usdc(margin.balance));
+  row("locked", usdc(margin.locked));
+  row("free to withdraw", usdc(margin.balance - margin.locked));
+  row("open positions", String(margin.openPositions));
+  positionTable((await listPositions(d.market)).filter((p) => p.data.trader === key), now, false, 1n, limit);
 }
 
 type Pending = { wire: string; lastValidBlockHeight: string; position: Address; trader: string };
@@ -336,7 +407,7 @@ async function walk(o: Parameters<typeof propose>[0], rate: bigint, auto: boolea
   }
 }
 
-const COMMANDS = ["view", "propose", "cosign", "deal", "accrue", "settle", "withdraw", "walk", "reset", "help", "exit"];
+const COMMANDS = ["view", "view operator", "view trader", "propose", "cosign", "deal", "accrue", "settle", "withdraw", "walk", "reset", "help", "exit"];
 
 async function run(argv: string[]) {
   const [cmd, ...rest] = argv;
@@ -353,6 +424,7 @@ async function run(argv: string[]) {
       to: { type: "string", default: "end" },
       days: { type: "string" },
       auto: { type: "boolean" },
+      all: { type: "boolean" },
     },
   });
   const trader = /^\d+$/.test(values.trader!) ? `trader-${values.trader}` : values.trader!;
@@ -364,8 +436,13 @@ async function run(argv: string[]) {
     expires: Number(values.expires),
   };
   switch (cmd) {
-    case "view":
+    case "view": {
+      const limit = values.all ? Infinity : 10;
+      if (positionals[0] === "operator") return viewOperator(limit);
+      if (positionals[0] === "trader") return viewTrader(positionals[1] ?? values.trader!, limit);
+      if (positionals[0]) throw new Error("view, view operator, or view trader <1|2|3>");
       return view();
+    }
     case "reset":
       await setup();
       return view();
@@ -388,6 +465,8 @@ async function run(argv: string[]) {
       console.log(`usage: saphire <command>, or saphire on its own for the saphire> prompt
 
   view                                   market, operator reserve, trader margins, open positions
+  view operator [--all]                  operator key, SOL, USDC wallet, reserve, every trader's positions
+  view trader 1 [--all]                  trader key, SOL, USDC wallet, margin account, their positions
   propose --trader 1 --side pay --notional 1000000 --rate 4.07
                                          the trader signs the FRA; the transaction waits for the operator
   cosign                                 the operator checks the terms, co-signs and submits: the deal is Forward

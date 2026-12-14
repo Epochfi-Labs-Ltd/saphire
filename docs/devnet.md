@@ -89,6 +89,8 @@ Run `saphire` on its own for a `saphire>` prompt with tab completion and history
 
 ```
 saphire> view                         market, operator reserve, trader margins, open positions
+saphire> view operator                operator public key, SOL, USDC wallet, reserve vault, all positions
+saphire> view trader 1                 trader public key, SOL, USDC wallet, margin account, their positions
 saphire> propose --trader 1 --side pay --notional 1000000 --rate 4.07
                                       the trader signs; the transaction waits for the operator
 saphire> cosign                       the operator reads the terms from the signed transaction,

@@ -166,23 +166,36 @@ These hold after every transaction. The devnet e2e re-checks them after each con
 
 ## Running it as a demo
 
-On devnet, one command at a time (see [devnet.md](devnet.md) for keys and setup). The `time` steps move the program clock and only work in the devnet build:
+The whole lifecycle can be run by hand on devnet, one command per step (see [devnet.md](devnet.md) for keys and setup). Each command prints the transaction and its result, and `status` shows the program clock, margins, reserve and every position. Positions can be referred to by the short form `status` prints (`5uoT…g69r`) or a unique prefix (`5uoT`). The `time` steps move the program clock and only work in the devnet build. Don't reset the clock: earlier runs already published fixings for earlier periods.
 
 ```sh
 cd clients/ts
-pnpm devnet setup
-pnpm devnet quote --mid 4.05 --spread 2
-pnpm devnet open --trader 1 --side pay --notional 1000000 --rate 4.07         # operator-submitted deal
-pnpm devnet open-quote --trader 3 --side pay --notional 500000                # trader takes the quote
+pnpm devnet setup                                                     # tops up margins and the reserve
+pnpm devnet quote --mid 4.05 --spread 2                               # operator publishes a quote
+pnpm devnet open --trader 1 --side pay --notional 1000000 --rate 4.07 # operator-submitted RFQ deal
+pnpm devnet open-quote --trader 3 --side pay --notional 500000        # trader takes the quote at 4.07%
 pnpm devnet open --trader 1 --side receive --notional 750000 --rate 4.04
-pnpm devnet status                                                            # copy the position addresses
-pnpm devnet time --days 28 && pnpm devnet quote --mid 4.25 --spread 2
-pnpm devnet close <receive-fixed position>
-pnpm devnet time --to <period end date>
-pnpm devnet fixing <pay-fixed position> --rate 4.30
-pnpm devnet settle <pay-fixed position> && pnpm devnet settle <quote position>
-pnpm devnet withdraw --trader 3
+pnpm devnet status                                                    # note the positions and their period
+pnpm devnet time --days 28                                            # four weeks later
+pnpm devnet quote --mid 4.25 --spread 2                               # rates have risen
+pnpm devnet close 7BKB                                                # receive-fixed closes at 4.27%, pays the reserve
+pnpm devnet time --to 2031-08-15                                      # the period_end from status
+pnpm devnet fixing 5uoT --rate 4.30                                   # operator publishes L for the period
+pnpm devnet settle 5uoT                                               # anyone settles: pay-fixed gains
+pnpm devnet settle EbM9
+pnpm devnet withdraw --trader 3                                       # deposit plus settlement back to the wallet
 pnpm devnet status
 ```
+
+A run of exactly this on 14 Dec 2026 (period 2031-05-15 → 2031-08-15, 92 days) gave:
+
+| Step | Result |
+| --- | --- |
+| close 750,000 receive-fixed at 4.04% vs 4.27% | 440.833333 to the reserve |
+| settle 1,000,000 pay-fixed at 4.07% vs 4.30% | 587.777777 to the trader |
+| settle 500,000 pay-fixed at 4.07% vs 4.30% | 293.888888 to the trader |
+| withdraw trader-3 | 100,293.888888 |
+
+The amounts differ slightly from the worked examples above because this period has 92 days, not 91. To show an unwind, open a position, move the clock past its period_end plus 5 days without publishing a fixing, and run `pnpm devnet unwind <position>`.
 
 Or run everything with its checks: `pnpm devnet e2e --scenario lifecycle`. In LiteSVM: `cargo build-sbf && cargo test -p saphire lifecycle_open -- --nocapture --test-threads=1`.

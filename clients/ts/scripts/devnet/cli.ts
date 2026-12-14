@@ -539,6 +539,15 @@ export async function status() {
   }
 }
 
+async function resolvePosition(ref: string): Promise<Address> {
+  const [head, tail = ""] = ref.split(/…|\.\.\./);
+  const matches = (await listPositions(readDeployment().market))
+    .map((p) => p.address)
+    .filter((a) => a.startsWith(head) && a.endsWith(tail));
+  if (matches.length !== 1) throw new Error(`${matches.length} positions match ${ref}`);
+  return matches[0];
+}
+
 const sideArg = (s: string) => (/^p/i.test(s) ? Side.PayFixed : Side.ReceiveFixed);
 
 async function main() {
@@ -561,10 +570,10 @@ async function main() {
       amount: { type: "string" },
     },
   });
-  const target = positionals[0] as Address | undefined;
+  const target = positionals[0];
   const need = () => {
     if (!target) throw new Error("position address required");
-    return target;
+    return resolvePosition(target);
   };
   switch (cmd) {
     case "setup":
@@ -592,7 +601,7 @@ async function main() {
       await status();
       break;
     case "close":
-      await close(need());
+      await close(await need());
       break;
     case "time":
       if (values.reset) await setClock({ offset: 0 });
@@ -600,13 +609,13 @@ async function main() {
       else await setClock({ addDays: Number(values.days ?? "1") });
       break;
     case "fixing":
-      await publishFixing(need(), parseRate(values.rate ?? "4.30"));
+      await publishFixing(await need(), parseRate(values.rate ?? "4.30"));
       break;
     case "settle":
-      await settle(need());
+      await settle(await need());
       break;
     case "unwind":
-      await unwind(need());
+      await unwind(await need());
       break;
     case "withdraw":
       await withdrawMargin(values.trader!, values.amount ? parseUsdc(values.amount) : undefined);
@@ -626,7 +635,8 @@ async function main() {
                                          operator-submitted deal (operator + trader sign)
   open-quote --trader 3 --side pay --notional 500000
                                          trader takes the operator's quote
-  close <position>                       close early at the current quote
+  close <position>                       close early at the current quote; <position> is an address,
+                                         the 5uoT…g69r form from status, or a unique prefix
   time --days 30 | --to 2027-03-15 | --reset
                                          move the program clock (devnet build only)
   fixing <position> --rate 4.30          publish the fixing for a position's period

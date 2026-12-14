@@ -69,6 +69,10 @@ pnpm devnet withdraw --trader 3
 pnpm devnet e2e                   # the full scenario below; rewrites docs/devnet-report.md
 ```
 
+`<position>` is a full address, the short `5uoT…g69r` form that `status` prints, or any unique prefix such as `5uoT`.
+
+Leave the clock where the last run left it; don't `--reset` it. Periods from earlier runs already have fixings, and a reset clock would put new positions back into those periods, so `fixing` would fail. `setup` tops every trader's margin back up to 100,000 and refills the reserve, so run it before each demo.
+
 `open` is the operator-submitted order. The operator sets the agreement (trader, side, notional, fixed rate, offer expiry), the period comes from the program clock, and both operator and trader sign `open_position_signed`. Run it as many times as you like to place several positions. `open-quote` is the other path, where the trader takes the operator's published quote.
 
 Set `SAPHIRE_RPC` to use a different RPC endpoint. The public devnet endpoint rate-limits, so the scripts retry with backoff.

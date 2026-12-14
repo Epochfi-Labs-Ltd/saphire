@@ -102,6 +102,7 @@ saphire> settle --fixing 4.30         operator publishes L, keeper settles, show
                                       between the operator's reserve and the trader's margin
 saphire> withdraw --trader 1          margin to the trader's wallet
 saphire> reset                        between runs: tops margins and the reserve back up
+saphire> since now                    views count positions and realised PnL from here (since clear to undo)
 saphire> clear                        clear the screen (or ctrl+L)
 ```
 

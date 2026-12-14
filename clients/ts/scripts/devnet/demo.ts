@@ -68,6 +68,28 @@ import {
 
 const PENDING = join(KEYS_DIR, "pending-deal.json");
 const HISTORY = join(KEYS_DIR, "history");
+const SINCE = join(KEYS_DIR, "pnl-since.json");
+
+type Since = { fromNonce: number; setAt: string };
+const readSince = (): Since | undefined => (existsSync(SINCE) ? (JSON.parse(readFileSync(SINCE, "utf8")) as Since) : undefined);
+
+async function since(arg?: string) {
+  if (arg === "now") {
+    const market = await fetchMarket(rpc, readDeployment().market);
+    const v: Since = { fromNonce: Number(market.data.positionCount), setAt: new Date().toISOString() };
+    writeFileSync(SINCE, JSON.stringify(v, null, 2));
+  } else if (arg === "clear") {
+    if (existsSync(SINCE)) rmSync(SINCE);
+  } else if (arg) {
+    throw new Error("since, since now, or since clear");
+  }
+  const v = readSince();
+  console.log(
+    v
+      ? `positions and realised PnL count from position #${v.fromNonce}, set ${v.setAt.slice(0, 16).replace("T", " ")} UTC (--all shows everything)`
+      : "positions and realised PnL count from the first position",
+  );
+}
 let prompt: Interface | undefined;
 const color = !process.env.NO_COLOR && process.stdout.isTTY;
 const paint = (code: number) => (s: string) => (color ? `\x1b[${code}m${s}\x1b[0m` : s);
@@ -144,13 +166,17 @@ const sol = async (address: Address) => {
   return `${(Number(value) / 1e9).toFixed(4)} SOL`;
 };
 
-function positionTable(rows: PositionRow[], now: number, showTrader: boolean, pnlSign: 1n | -1n, limit: number) {
+function positionTable(all: PositionRow[], now: number, showTrader: boolean, pnlSign: 1n | -1n, everything: boolean) {
   const d = readDeployment();
+  const from = everything ? undefined : readSince();
+  const rows = from ? all.filter((p) => Number(p.data.nonce) >= from.fromNonce) : all;
+  const limit = everything ? Infinity : 10;
   const open = rows.filter((p) => p.data.status === 0);
   const done = rows.filter((p) => p.data.status !== 0).sort((x, y) => Number(y.data.settledAt - x.data.settledAt));
   const shown = [...open, ...done.slice(0, Math.max(0, limit - open.length))];
   const realised = done.reduce((t, p) => t + p.data.settledAmount * pnlSign, 0n);
-  heading(`Positions: ${open.length} open, ${done.length} finished, realised PnL ${signed(realised)}`);
+  const scope = from ? ` since ${from.setAt.slice(0, 10)}` : everything ? " all time" : "";
+  heading(`Positions${scope}: ${open.length} open, ${done.length} finished, realised PnL ${signed(realised)}`);
   if (!shown.length) return console.log(dim("  none"));
   console.log(
     dim(`  ${"position".padEnd(11)} ${showTrader ? "trader".padEnd(9) + " " : ""}${"side".padEnd(13)} ${"notional".padStart(16)} ${"K".padStart(8)}  period                    ${"phase".padEnd(8)} ${"PnL".padStart(14)}`),
@@ -165,7 +191,7 @@ function positionTable(rows: PositionRow[], now: number, showTrader: boolean, pn
   if (done.length + open.length > shown.length) console.log(dim(`  … ${done.length + open.length - shown.length} older, use --all`));
 }
 
-async function viewOperator(limit: number) {
+async function viewOperator(everything: boolean) {
   const d = readDeployment();
   const { now } = await programNow();
   const market = await fetchMarket(rpc, d.market);
@@ -183,10 +209,10 @@ async function viewOperator(limit: number) {
   row("balance", usdc(reserve.balance));
   row("committed", usdc(reserve.committed));
   row("free to withdraw", usdc(reserve.balance - reserve.committed));
-  positionTable(await listPositions(d.market), now, true, -1n, limit);
+  positionTable(await listPositions(d.market), now, true, -1n, everything);
 }
 
-async function viewTrader(ref: string, limit: number) {
+async function viewTrader(ref: string, everything: boolean) {
   const d = readDeployment();
   const name = /^\d+$/.test(ref) ? `trader-${ref}` : ref;
   const key = d.traders[name];
@@ -204,7 +230,7 @@ async function viewTrader(ref: string, limit: number) {
   row("locked", usdc(margin.locked));
   row("free to withdraw", usdc(margin.balance - margin.locked));
   row("open positions", String(margin.openPositions));
-  positionTable((await listPositions(d.market)).filter((p) => p.data.trader === key), now, false, 1n, limit);
+  positionTable((await listPositions(d.market)).filter((p) => p.data.trader === key), now, false, 1n, everything);
 }
 
 type Pending = { wire: string; lastValidBlockHeight: string; position: Address; trader: string };
@@ -407,7 +433,7 @@ async function walk(o: Parameters<typeof propose>[0], rate: bigint, auto: boolea
   }
 }
 
-const COMMANDS = ["view", "view operator", "view trader", "propose", "cosign", "deal", "accrue", "settle", "withdraw", "walk", "reset", "clear", "help", "exit"];
+const COMMANDS = ["view", "view operator", "view trader", "propose", "cosign", "deal", "accrue", "settle", "withdraw", "walk", "reset", "since", "clear", "help", "exit"];
 
 async function run(argv: string[]) {
   const [cmd, ...rest] = argv;
@@ -437,9 +463,9 @@ async function run(argv: string[]) {
   };
   switch (cmd) {
     case "view": {
-      const limit = values.all ? Infinity : 10;
-      if (positionals[0] === "operator") return viewOperator(limit);
-      if (positionals[0] === "trader") return viewTrader(positionals[1] ?? values.trader!, limit);
+      const everything = !!values.all;
+      if (positionals[0] === "operator") return viewOperator(everything);
+      if (positionals[0] === "trader") return viewTrader(positionals[1] ?? values.trader!, everything);
       if (positionals[0]) throw new Error("view, view operator, or view trader <1|2|3>");
       return view();
     }
@@ -458,6 +484,8 @@ async function run(argv: string[]) {
       return settleDeal(await resolve(positionals[0]), parseRate(positionals[1] ?? values.fixing!));
     case "withdraw":
       return withdraw(trader);
+    case "since":
+      return since(positionals[0]);
     case "clear":
       process.stdout.write("\x1b[2J\x1b[3J\x1b[H");
       return;
@@ -470,6 +498,7 @@ async function run(argv: string[]) {
   view                                   market, operator reserve, trader margins, open positions
   view operator [--all]                  operator key, SOL, USDC wallet, reserve, every trader's positions
   view trader 1 [--all]                  trader key, SOL, USDC wallet, margin account, their positions
+                                         (positions since the \`since\` mark, latest 10; --all for all time)
   propose --trader 1 --side pay --notional 1000000 --rate 4.07
                                          the trader signs the FRA; the transaction waits for the operator
   cosign                                 the operator checks the terms, co-signs and submits: the deal is Forward
@@ -480,6 +509,7 @@ async function run(argv: string[]) {
   withdraw --trader 1                    the trader withdraws free margin to their wallet
   walk [--fixing 4.30] [--auto]          the whole demo, pausing for enter between steps
   reset                                  top margins and the reserve back up between demo runs
+  since [now|clear]                      count positions and realised PnL in the views from now on
   clear                                  clear the screen (or ctrl+L)
   exit                                   leave the saphire> prompt`);
   }

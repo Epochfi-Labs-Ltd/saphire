@@ -212,7 +212,7 @@ export function explorerAddress(addr: string) {
   return `https://explorer.solana.com/address/${addr}?cluster=devnet`;
 }
 
-function errorCode(e: unknown): string {
+export function errorCode(e: unknown): string {
   const seen = new Set<unknown>();
   const logs: string[] = [];
   let cur: any = e;

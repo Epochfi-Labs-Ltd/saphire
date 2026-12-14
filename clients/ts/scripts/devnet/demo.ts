@@ -5,6 +5,7 @@ import { parseArgs } from "node:util";
 import {
   appendTransactionMessageInstructions,
   compileTransaction,
+  createAddressWithSeed,
   createTransactionMessage,
   decompileTransactionMessage,
   getBase64EncodedWireTransaction,
@@ -15,11 +16,19 @@ import {
   partiallySignTransaction,
   pipe,
   setTransactionMessageFeePayerSigner,
-  setTransactionMessageLifetimeUsingBlockhash,
+  setTransactionMessageLifetimeUsingDurableNonce,
   type Address,
+  type KeyPairSigner,
+  type Nonce as DurableNonce,
   type Transaction,
 } from "@solana/kit";
 import { getSetComputeUnitLimitInstruction, getSetComputeUnitPriceInstruction } from "@solana-program/compute-budget";
+import {
+  fetchMaybeNonce,
+  getCreateAccountWithSeedInstruction,
+  getInitializeNonceAccountInstruction,
+  SYSTEM_PROGRAM_ADDRESS,
+} from "@solana-program/system";
 import {
   fetchMarket,
   fetchMaybeFixing,
@@ -47,6 +56,7 @@ import {
 import {
   confirm,
   date,
+  errorCode,
   DAY,
   dateTime,
   explorer,
@@ -233,18 +243,52 @@ async function viewTrader(ref: string, everything: boolean) {
   positionTable((await listPositions(d.market)).filter((p) => p.data.trader === key), now, false, 1n, everything);
 }
 
-type Pending = { wire: string; lastValidBlockHeight: string; position: Address; trader: string };
+type Pending = { wire: string; nonceAccount: Address; nonce: string; position: Address; trader: string };
+
+const NONCE_SEED = "saphire-nonce";
+const NONCE_SPACE = 80n;
+
+async function nonceAddress(trader: Address): Promise<Address> {
+  return createAddressWithSeed({ baseAddress: trader, programAddress: SYSTEM_PROGRAM_ADDRESS, seed: NONCE_SEED });
+}
+
+export async function ensureNonce(trader: KeyPairSigner, name: string): Promise<Address> {
+  const address = await nonceAddress(trader.address);
+  if ((await fetchMaybeNonce(rpc, address)).exists) return address;
+  const rent = await retry(() => rpc.getMinimumBalanceForRentExemption(NONCE_SPACE).send());
+  await send(
+    `${name}: create durable nonce account ${short(address)}`,
+    [
+      getCreateAccountWithSeedInstruction({
+        payer: trader,
+        newAccount: address,
+        baseAccount: trader,
+        base: trader.address,
+        seed: NONCE_SEED,
+        amount: rent,
+        space: NONCE_SPACE,
+        programAddress: SYSTEM_PROGRAM_ADDRESS,
+      }),
+      getInitializeNonceAccountInstruction({ nonceAccount: address, nonceAuthority: trader.address }),
+    ],
+    trader,
+  );
+  return address;
+}
 
 async function propose(o: { trader: string; side: Side; notional: bigint; rate: bigint; expires: number }) {
   const a = await actors();
   const built = await openSignedIx({ trader: o.trader, side: o.side, notional: o.notional, rate: o.rate, expiresInSecs: o.expires });
   const trader = built.signer;
   const name = traderName(readDeployment(), trader.address);
-  const { value: blockhash } = await retry(() => rpc.getLatestBlockhash({ commitment: "confirmed" }).send());
+  const nonceAccount = await ensureNonce(trader, name);
+  const nonceState = await fetchMaybeNonce(rpc, nonceAccount);
+  if (!nonceState.exists) throw new Error("nonce account missing");
+  const nonce = nonceState.data.blockhash as unknown as DurableNonce;
   const message = pipe(
     createTransactionMessage({ version: 0 }),
     (m) => setTransactionMessageFeePayerSigner(trader, m),
-    (m) => setTransactionMessageLifetimeUsingBlockhash(blockhash, m),
+    (m) => setTransactionMessageLifetimeUsingDurableNonce({ nonce, nonceAccountAddress: nonceAccount, nonceAuthorityAddress: trader.address }, m),
     (m) =>
       appendTransactionMessageInstructions(
         [getSetComputeUnitLimitInstruction({ units: 400_000 }), getSetComputeUnitPriceInstruction({ microLamports: 10_000n }), built.ix],
@@ -254,7 +298,8 @@ async function propose(o: { trader: string; side: Side; notional: bigint; rate: 
   const tx = await partiallySignTransaction([trader.keyPair], compileTransaction(message));
   const pending: Pending = {
     wire: getBase64EncodedWireTransaction(tx),
-    lastValidBlockHeight: blockhash.lastValidBlockHeight.toString(),
+    nonceAccount,
+    nonce,
     position: built.position,
     trader: name,
   };
@@ -267,11 +312,11 @@ async function propose(o: { trader: string; side: Side; notional: bigint; rate: 
   row("offer expires", built.note.replace(/.*offer expires /, ""));
   row(`${name}`, green(`signed`));
   row("operator", yellow(`signature missing: waiting for ${short(a.operator.address)} to co-sign`));
-  console.log(dim(`\n  partially signed transaction saved; co-sign within ~60 s (blockhash lifetime)`));
+  console.log(dim(`\n  partially signed transaction saved; it uses ${name}'s durable nonce, so it waits for the operator until the offer expires`));
 }
 
 function readPending(): { pending: Pending; tx: Transaction } {
-  if (!existsSync(PENDING)) throw new Error("no proposal waiting: run `pnpm demo propose` first");
+  if (!existsSync(PENDING)) throw new Error("no proposal waiting: run `saphire propose` first");
   const pending = JSON.parse(readFileSync(PENDING, "utf8")) as Pending;
   const tx = getTransactionDecoder().decode(getBase64Encoder().encode(pending.wire)) as Transaction;
   return { pending, tx };
@@ -297,11 +342,25 @@ async function cosign() {
   row("offer valid", Number(terms.expiresAt) > now ? green("yes") : red("expired"));
   const sigs = tx.signatures as Record<string, unknown>;
   row("trader signature", sigs[Object.keys(sigs)[0]] ? green("present") : red("missing"));
+  if (Number(terms.expiresAt) <= now) {
+    rmSync(PENDING);
+    throw new Error("the offer expired before the operator co-signed: run propose again");
+  }
+  const current = await fetchMaybeNonce(rpc, pending.nonceAccount);
+  if (!current.exists || current.data.blockhash !== (pending.nonce as unknown as Address)) {
+    rmSync(PENDING);
+    throw new Error("this proposal was already submitted or replaced: run propose again");
+  }
   const full = await partiallySignTransaction([a.operator.keyPair], tx);
   row("operator", green("co-signed"));
   const signature = getSignatureFromTransaction(full);
-  await retry(() => rpc.sendTransaction(getBase64EncodedWireTransaction(full), { encoding: "base64", preflightCommitment: "confirmed" }).send());
-  await confirm(signature, BigInt(pending.lastValidBlockHeight));
+  try {
+    await retry(() => rpc.sendTransaction(getBase64EncodedWireTransaction(full), { encoding: "base64", preflightCommitment: "confirmed" }).send());
+    const height = await retry(() => rpc.getBlockHeight({ commitment: "confirmed" }).send());
+    await confirm(signature, height + 300n);
+  } catch (e) {
+    throw new Error(`open_position_signed refused: ${errorCode(e)}`);
+  }
   rmSync(PENDING);
   console.log(`\n  ${green("confirmed")} open_position_signed  ${dim(explorer(signature))}`);
   await deal(pending.position);
@@ -469,9 +528,12 @@ async function run(argv: string[]) {
       if (positionals[0]) throw new Error("view, view operator, or view trader <1|2|3>");
       return view();
     }
-    case "reset":
+    case "reset": {
       await setup();
+      const a = await actors();
+      for (const [name, t] of Object.entries(a.traders)) await ensureNonce(t, name);
       return view();
+    }
     case "propose":
       return propose(terms);
     case "cosign":

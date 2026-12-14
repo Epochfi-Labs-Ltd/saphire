@@ -108,7 +108,7 @@ saphire> clear                        clear the screen (or ctrl+L)
 
 `walk` runs the same steps, pausing for enter between each (`walk --auto` doesn't pause). The whole flow takes about 30 seconds on devnet.
 
-`propose` signs with the trader's key only and saves the partially signed transaction next to the keys (`pending-deal.json`). Run `cosign` within about a minute, before the transaction's blockhash expires. `deal`, `accrue` and `settle` act on the newest open deal unless you give a position. `settle` before period end is refused with a hint to run `accrue`.
+`propose` signs with the trader's key only and saves the partially signed transaction next to the keys (`pending-deal.json`). The transaction uses the trader's durable nonce account (created once, at an address derived from the trader's key) instead of a recent blockhash, so it doesn't expire after a minute: it waits until the operator co-signs, or until the offer's own expiry (`--expires`, default 300 s of program time). `cosign` refuses an expired offer or a proposal that was replaced, and shows the program's error code if the transaction is refused. `deal`, `accrue` and `settle` act on the newest open deal unless you give a position. `settle` before period end is refused with a hint to run `accrue`.
 
 ## The e2e scenarios
 

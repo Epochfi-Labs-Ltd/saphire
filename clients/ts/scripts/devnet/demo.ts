@@ -477,9 +477,7 @@ async function walk(o: Parameters<typeof propose>[0], rate: bigint, auto: boolea
     await pause("operator co-signs and submits");
     await cosign();
     const { position } = { position: await latestOpen() };
-    await pause("fast-forward to the middle of the accrual period");
-    await accrue(position, "mid");
-    await pause("fast-forward to period end");
+    await pause("accrue to maturity");
     await accrue(position, "end");
     await pause("publish the fixing and settle");
     await settleDeal(position, rate);
@@ -566,7 +564,7 @@ async function run(argv: string[]) {
   cosign                                 the operator checks the terms, co-signs and submits: the deal is Forward
   deal [position]                        one deal: terms, phase, accrual, locks (default: newest open deal)
   accrue [position] [--to start|mid|end | --days 30]
-                                         move the program clock forward (default: to period end)
+                                         move the program clock forward (default: to maturity)
   settle [position] [--fixing 4.30]      operator publishes the fixing, keeper settles, shows the transfer
   withdraw --trader 1                    the trader withdraws free margin to their wallet
   walk [--fixing 4.30] [--auto]          the whole demo, pausing for enter between steps

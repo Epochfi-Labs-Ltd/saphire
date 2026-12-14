@@ -407,7 +407,7 @@ async function walk(o: Parameters<typeof propose>[0], rate: bigint, auto: boolea
   }
 }
 
-const COMMANDS = ["view", "view operator", "view trader", "propose", "cosign", "deal", "accrue", "settle", "withdraw", "walk", "reset", "help", "exit"];
+const COMMANDS = ["view", "view operator", "view trader", "propose", "cosign", "deal", "accrue", "settle", "withdraw", "walk", "reset", "clear", "help", "exit"];
 
 async function run(argv: string[]) {
   const [cmd, ...rest] = argv;
@@ -458,6 +458,9 @@ async function run(argv: string[]) {
       return settleDeal(await resolve(positionals[0]), parseRate(positionals[1] ?? values.fixing!));
     case "withdraw":
       return withdraw(trader);
+    case "clear":
+      process.stdout.write("\x1b[2J\x1b[3J\x1b[H");
+      return;
     case "walk":
       return walk(terms, parseRate(values.fixing!), !!values.auto);
     default:
@@ -477,6 +480,7 @@ async function run(argv: string[]) {
   withdraw --trader 1                    the trader withdraws free margin to their wallet
   walk [--fixing 4.30] [--auto]          the whole demo, pausing for enter between steps
   reset                                  top margins and the reserve back up between demo runs
+  clear                                  clear the screen (or ctrl+L)
   exit                                   leave the saphire> prompt`);
   }
 }

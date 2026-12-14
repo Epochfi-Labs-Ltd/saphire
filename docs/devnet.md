@@ -102,6 +102,7 @@ saphire> settle --fixing 4.30         operator publishes L, keeper settles, show
                                       between the operator's reserve and the trader's margin
 saphire> withdraw --trader 1          margin to the trader's wallet
 saphire> reset                        between runs: tops margins and the reserve back up
+saphire> clear                        clear the screen (or ctrl+L)
 ```
 
 `walk` runs the same steps, pausing for enter between each (`walk --auto` doesn't pause). The whole flow takes about 30 seconds on devnet.

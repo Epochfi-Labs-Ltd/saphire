@@ -655,8 +655,11 @@ async function walk(o: Parameters<typeof propose>[0], rate: bigint, auto: boolea
 
 const COMMANDS = ["markets", "quote", "market", "view", "view operator", "view trader", "propose", "cosign", "deal", "accrue", "settle", "withdraw", "walk", "reset", "since", "clear", "help", "exit"];
 
+const ALIASES: Record<string, string> = { proposal: "propose", "co-sign": "cosign", market: "market", quotes: "markets" };
+
 async function run(argv: string[]) {
-  const [cmd, ...rest] = argv;
+  const [typed, ...rest] = argv;
+  const cmd = ALIASES[typed] ?? typed;
   const { values, positionals } = parseArgs({
     args: rest,
     allowPositionals: true,
